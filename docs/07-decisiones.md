@@ -687,3 +687,11 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-98 | **APROBADA.** VERSION_MOTOR con la identidad real del motor solo en la rama A1; FileProvider acotado; Zod y seguridad evaluados en rama aislada; validación independiente de Codex | Sin tocar las ramas de #57/#65, fórmulas ni sellos; solo en la nube; sin Modo Ruta, merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `2514000` y `52a01f6`; evaluación en el [PR #68](https://github.com/ratatecuala/calculadora-de-costos-log/pull/68), pendiente de decisión para integrarla |
+
+## Decisión del 30-11-2026 (hora de Chile): Zod 4 y herramientas en A1 (A-99)
+
+02:52 hora de Chile. En la tarjeta de decisión del proyecto, ante **«¿Integras en A1 la actualización de Zod y herramientas (PR #68)?»**, el propietario eligió literalmente **«Sí, integrar en A1»** ([registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7270097496)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-99 | **APROBADA.** Zod 4.6.7, vite 6.4.6, vitest 4.1.12, @vitejs/plugin-react 4.7.0 y vite-node 3.2.4 en la rama A1; excepción de congelación para las dos líneas de `z.record` de `src/medicion/repositorio.ts` (#57) y ajustes de Zod 4 en `src/shared/cargo.ts` y `src/shared/resources.ts` | Solo en la rama A1. Sin tocar las ramas de #57, #65 ni #34, fórmulas ni sellos; sin merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `1a4ea72`; `npm audit` 0 |
