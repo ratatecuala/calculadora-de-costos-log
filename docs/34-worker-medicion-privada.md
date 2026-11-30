@@ -1,6 +1,6 @@
 # 34 · Worker privado `medicion-privada` (A-91 Frente B)
 
-**Estado (30-11-2026, hora de Chile):** **actualizado a `b84cfe4`** (alta guiada A-92) el 29-11 a las 21:24, con [A-93](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7265167726). Misma dirección y misma contraseña (la definitiva que el propietario puso en el panel el 26-11, no reenviada ni leída). Resultados en §4.3. **Antes (26-11-2026):** **desplegado** en la cuenta del propietario (plan Workers Free confirmado por él) a las 04:21, desde `77e5c31` (CI de #57 en verde). La dirección privada **no se publica** en el repositorio. Token exclusivo del propietario, limitado a este Worker y con caducidad de 7 días, inyectado por el proxy del entorno (nunca visible para el agente). El despliegue se hizo con la API REST de scripts (`PUT …/workers/scripts/medicion-privada`), sin tocar otros Workers. Contraseña temporal solo para las pruebas; el propietario la reemplaza por la definitiva en el panel (§6). Autorización: [A-91 en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7183824623). Propuesta original: [31 §7](31-herramienta-medicion-implementacion.md).
+**Estado (30-11-2026, 21:45 hora de Chile): ACCESO ABIERTO TEMPORAL (A-94).** La dirección funciona **sin usuario ni contraseña**, por autorización temporal del propietario ([A-94 en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7265515864)). Mientras dure, cualquiera que conozca la dirección abre la app. Los datos siguen solo en cada teléfono. Detalles y cómo reactivar la contraseña en §4.4. **Antes:** **actualizado a `b84cfe4`** (alta guiada A-92) el 29-11 a las 21:24, con [A-93](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7265167726). Misma dirección y misma contraseña (la definitiva que el propietario puso en el panel el 26-11, no reenviada ni leída). Resultados en §4.3. **Antes (26-11-2026):** **desplegado** en la cuenta del propietario (plan Workers Free confirmado por él) a las 04:21, desde `77e5c31` (CI de #57 en verde). La dirección privada **no se publica** en el repositorio. Token exclusivo del propietario, limitado a este Worker y con caducidad de 7 días, inyectado por el proxy del entorno (nunca visible para el agente). El despliegue se hizo con la API REST de scripts (`PUT …/workers/scripts/medicion-privada`), sin tocar otros Workers. Contraseña temporal solo para las pruebas; el propietario la reemplaza por la definitiva en el panel (§6). Autorización: [A-91 en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7183824623). Propuesta original: [31 §7](31-herramienta-medicion-implementacion.md).
 
 ## 1. Qué es
 
@@ -80,6 +80,22 @@ Para que las próximas actualizaciones lleguen solas, una opción es servir **so
 - **API:** `POST …/workers/scripts/medicion-privada/deployments` con la versión 3 al 100 %.
 
 La versión 3 conserva la contraseña definitiva. Los datos del teléfono no dependen de la versión del Worker.
+
+## 4.4 Acceso abierto temporal (A-94, Claude, 30-11-2026)
+
+**Cambio:** commit `8392867`. El Worker acepta la variable `MEDICION_ACCESO_ABIERTO`, que solo abre el acceso con el valor exacto `"1"`; cualquier otro valor o su ausencia mantiene la contraseña. El código de Basic Auth y el secreto `MEDICION_BASIC_AUTH` **se conservan intactos**. Siguen igual las cabeceras (`noindex`, `no-store`, HSTS), el 404, el 405 y la redirección a HTTPS.
+
+**Despliegue:** versión 5. Bindings: la variable de texto `MEDICION_ACCESO_ABIERTO="1"` y el secreto conservado (`keep_bindings`). Observabilidad apagada, logpush desactivado y costo $0. En el plan gratuito, superar el límite diario de peticiones produce errores, no cobros.
+
+**Pruebas**
+- Unitarias: `medicion-worker` 8/8, con un caso nuevo de valores que no deben abrir. Vitest completo: 957/957.
+- **Local, actualización desde la versión del 26-11** con contraseña y datos, después de **reiniciar el navegador** (el caso que en §4.3 quedaba detenido): sin credenciales, el service worker se actualiza solo, IndexedDB queda idéntico, la app nueva muestra el vehículo y abre sin conexión.
+- **Dirección real sin credenciales:**
+  - las 5 rutas de la app responden 200, una ruta inexistente 404 y POST 405;
+  - e2e completo: **145 OK, 0 fallas**, sin que se pidiera contraseña;
+  - Pixel 7 emulado: abre el paso 1 del alta, sin ningún 401; el service worker toma el control y la app vuelve a abrir sin conexión.
+
+**Reactivar la contraseña** (sin código nuevo): en el panel, Workers & Pages → `medicion-privada` → Settings → Variables and Secrets → borrar `MEDICION_ACCESO_ABIERTO` → guardar y desplegar. Vuelve a pedir el usuario y la contraseña definitiva del propietario. Los datos del teléfono no se tocan. Al reactivarla vuelve el detalle de §4.3: una actualización posterior puede no llegar sola tras reiniciar el navegador.
 
 ## 5. Procedimiento de despliegue (para la sesión que tenga el token)
 
