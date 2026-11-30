@@ -193,6 +193,7 @@ const perfilVehiculo = z
     modelo: textoCorto,
     anio: z.number().int().min(1950).max(2100).nullable(),
     motor: textoCorto,
+    octanaje: z.enum(['93', '95', '97', 'no_se']).nullable().optional(),
     trip: lecturaTablero,
     odometro: lecturaTablero,
     consumo: z

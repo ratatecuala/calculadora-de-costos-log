@@ -192,6 +192,12 @@ Pendiente:
 - El `scripts/ci-medicion/` de esta rama todavía navega con la barra visible desde el inicio, así que su paso de atomicidad fallará hasta integrar #60.
 - Falta la prueba en el teléfono real.
 
+#### Ajustes tras la revisión de GPT (A-92, 29-11-2026, autorizados por el propietario)
+
+- **Octanaje:** si el combustible es bencina, el paso 2 pregunta «¿Qué bencina le echas?» con 93, 95, 97 y «No lo sé» (`data-elegir="octanaje"`). Se guarda en `perfil.octanaje` (metadato local, opcional en el esquema: los respaldos anteriores siguen válidos). Se descarta si el combustible cambia. No interviene en ningún cálculo.
+- **Paso 3:** la ilustración del tablero, una línea breve sobre TRIP y kilometraje total y los contadores quedan visibles. Las explicaciones extensas pasan al plegable «¿Cómo lo encuentro?» (`data-ayuda-tablero`), cerrado por defecto.
+- Pruebas: `npm test` 956/956; `navegador.sh` (e2e 147/0, atomicidad 6/6, `alta-a92.mjs` 5/5); `paquetes.mjs` y la interoperabilidad con la CLI correctos.
+
 ## 4. Pruebas (ejecutadas por Claude, 26-11-2026, sobre el HEAD con el merge de #55)
 
 **Cierre A-91 (sobre `e79849d` más los cambios de este round):**

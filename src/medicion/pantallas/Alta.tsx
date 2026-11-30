@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { borradorDesdeVehiculo, borradorVacio, ETIQUETA_TIPO, faltaParaGuardar, kmLDeclarado, PASOS_ALTA, vehiculoDesdeAlta, type BorradorAlta } from '../alta';
 import { Contadores, IconoAtras, IconoVehiculo, TableroEjemplo } from '../ilustraciones';
-import type { Combustible, FormaConsumo, LecturaConsumo, LecturaTablero, TipoVehiculo, UnidadConsumo, VehiculoMedicion } from '../modelo';
+import type { Combustible, FormaConsumo, LecturaConsumo, LecturaTablero, Octanaje, TipoVehiculo, UnidadConsumo, VehiculoMedicion } from '../modelo';
 import { isoLocal } from '../tiempo';
 import { fmt, useCtx } from '../ui';
 
@@ -128,8 +128,22 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
               ['otro', 'Otro'],
               ['no_se', 'No lo sé'],
             ]}
-            onCambio={(v) => cambiar({ combustible: v })}
+            onCambio={(v) => cambiar({ combustible: v, ...(v === 'gasolina' ? {} : { octanaje: null }) })}
           />
+          {b.combustible === 'gasolina' ? (
+            <Elegir<Octanaje>
+              id="octanaje"
+              titulo="¿Qué bencina le echas?"
+              valor={b.octanaje}
+              opciones={[
+                ['93', '93'],
+                ['95', '95'],
+                ['97', '97'],
+                ['no_se', 'No lo sé'],
+              ]}
+              onCambio={(v) => cambiar({ octanaje: v })}
+            />
+          ) : null}
         </section>
       ) : null}
 
@@ -137,14 +151,9 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
         <section className="m-alta-cuerpo" aria-label={PASOS_ALTA[2]}>
           <p className="m-lead">Tu tablero tiene dos contadores de kilómetros. Mira este ejemplo:</p>
           <TableroEjemplo />
-          <ul className="m-explica">
-            <li>
-              <strong>TRIP</strong> (parcial): cuenta un tramo y se puede poner en cero. No hace falta reiniciarlo: basta con anotar lo que marca al salir y al llegar.
-            </li>
-            <li>
-              <strong>Kilometraje total</strong> (ODO u odómetro): todo lo que ha andado el vehículo desde nuevo. Nunca se reinicia.
-            </li>
-          </ul>
+          <p className="m-nota">
+            <strong>TRIP</strong>: cuenta un tramo y se puede poner en cero. <strong>Kilometraje total</strong>: todo lo andado; nunca se reinicia.
+          </p>
           <Contadores />
           <Elegir<LecturaTablero>
             id="trip"
@@ -171,6 +180,14 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
           />
           <details className="m-ayuda" data-ayuda-tablero>
             <summary>¿Cómo lo encuentro?</summary>
+            <ul className="m-explica">
+              <li>
+                <strong>TRIP</strong> (parcial): no hace falta reiniciarlo; basta con anotar lo que marca al salir y al llegar.
+              </li>
+              <li>
+                <strong>Kilometraje total</strong> (ODO u odómetro): todo lo que ha andado el vehículo desde nuevo.
+              </li>
+            </ul>
             <ul>
               <li>Con el vehículo detenido, pon el contacto (no hace falta arrancar).</li>
               <li>Busca un botón que diga TRIP u ODO, cerca del tablero o en el volante. Cada toque cambia lo que se ve.</li>

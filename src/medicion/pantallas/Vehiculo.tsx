@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { procedencia, type ClaseDato } from '../../shared/procedencia';
-import { ETIQUETA_COMBUSTIBLE, ETIQUETA_TIPO, nombreVehiculo } from '../alta';
+import { ETIQUETA_COMBUSTIBLE, ETIQUETA_OCTANAJE, ETIQUETA_TIPO, nombreVehiculo } from '../alta';
 import { IconoVehiculo } from '../ilustraciones';
 import type { Ajustes, DatoMedicion, FuentePrecio, LecturaTablero, VehiculoMedicion } from '../modelo';
 import { CLASE_DE_FUENTE_PRECIO } from '../presupuesto';
@@ -213,6 +213,7 @@ export function PantallaVehiculo() {
         <dl className="m-datos">
           <Fila t="Motor" v={p?.motor ?? noSe} />
           <Fila t="Combustible" v={veh.combustible ? ETIQUETA_COMBUSTIBLE[veh.combustible] : noSe} />
+          {veh.combustible === 'gasolina' ? <Fila t="Bencina" v={veh.perfil?.octanaje ? ETIQUETA_OCTANAJE[veh.perfil.octanaje] : noSe} /> : null}
           <Fila t="TRIP" v={p?.trip ? TABLERO[p.trip] : veh.resolucionTripKm !== null ? `avanza de a ${fmt(veh.resolucionTripKm, ' km')}` : noSe} />
           <Fila t="Kilometraje total" v={p?.odometro ? TABLERO[p.odometro] : veh.resolucionOdometroKm !== null ? `avanza de a ${fmt(veh.resolucionOdometroKm, ' km')}` : noSe} />
           <Fila

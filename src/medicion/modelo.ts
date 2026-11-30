@@ -65,6 +65,8 @@ export interface VehiculoMedicion {
 
 /** Qué muestra un contador del tablero: con decimal (0,1 km), solo enteros (1 km), no existe o no se sabe. */
 export type LecturaTablero = 'decimal' | 'entero' | 'no_tiene' | 'no_se';
+/** Octanaje de la bencina (A-92, ajuste de GPT). Es un dato descriptivo: no cambia ningún cálculo. */
+export type Octanaje = '93' | '95' | '97' | 'no_se';
 export type UnidadConsumo = 'km/L' | 'L/100km';
 export type FormaConsumo = 'rendimiento' | 'tablero' | 'sin_indicador' | 'no_se';
 /** Lo que muestra el indicador del tablero: promedio del tramo o consumo instantáneo (cambia a cada momento). */
@@ -80,6 +82,8 @@ export interface PerfilVehiculo {
   anio: number | null;
   /** Cilindrada tal como la escribe el usuario (p. ej., «1.6»). */
   motor: string | null;
+  /** Solo bencina: octanaje que usa. 'no_se' = respondió «No lo sé»; ausente/`null` = no respondió. */
+  octanaje?: Octanaje | null;
   trip: LecturaTablero | null;
   odometro: LecturaTablero | null;
   /** Instantáneo: se guarda como referencia, nunca como rendimiento. */

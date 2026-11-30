@@ -20,8 +20,23 @@ describe('alta guiada: nada se inventa', () => {
     expect(v).toMatchObject({ tipoVehiculo: 'furgon', alias: 'veh-001', combustible: null, resolucionTripKm: null, resolucionOdometroKm: null, capacidadEstanqueL: null });
     expect(v.porDefecto.kmL).toMatchObject({ valor: null, procedencia: { clase: 'faltante' } });
     expect(v.porDefecto.precioLitro.valor).toBeNull();
-    expect(v.perfil).toEqual({ marca: null, modelo: null, anio: null, motor: null, trip: 'no_se', odometro: 'no_se', consumo: { forma: 'no_se', valor: null, unidad: null, lectura: null } });
+    expect(v.perfil).toEqual({ marca: null, modelo: null, anio: null, motor: null, octanaje: null, trip: 'no_se', odometro: 'no_se', consumo: { forma: 'no_se', valor: null, unidad: null, lectura: null } });
     expect(JSON.stringify(v)).not.toMatch(/patente|turbo/i);
+  });
+
+  it('octanaje solo para bencina (93/95/97/«No lo sé»); se descarta con otro combustible y se conserva al editar', async () => {
+    const v = vehiculoDesdeAlta(b({ combustible: 'gasolina', octanaje: '95' }), null, [], AHORA);
+    expect(v.perfil?.octanaje).toBe('95');
+    expect(borradorDesdeVehiculo(v).octanaje).toBe('95');
+    expect(vehiculoDesdeAlta(b({ combustible: 'gasolina', octanaje: 'no_se' }), null, [], AHORA).perfil?.octanaje).toBe('no_se');
+    expect(vehiculoDesdeAlta(b({ combustible: 'diesel', octanaje: '97' }), null, [], AHORA).perfil?.octanaje).toBeNull();
+    // Respaldo: el octanaje viaja y un valor ajeno se rechaza.
+    const alm = new AlmacenMemoria();
+    await alm.guardar('vehiculos', v);
+    const json = JSON.stringify(await exportarRespaldo(alm, AHORA));
+    expect(json).toContain('"octanaje":"95"');
+    expect(() => leerRespaldo(json)).not.toThrow();
+    expect(() => leerRespaldo(json.replace('"octanaje":"95"', '"octanaje":"91"'))).toThrow(/Respaldo inválido/);
   });
 
   it('resolución deducida del tablero: decimal → 0,1 km; enteros → 1 km; «no tiene» y «no lo sé» → desconocida (y se distinguen)', () => {

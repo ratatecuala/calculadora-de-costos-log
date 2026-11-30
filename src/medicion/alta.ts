@@ -15,7 +15,7 @@
  *   se puede deducir queda sin responder.
  */
 import { procedencia } from '../shared/procedencia';
-import type { Combustible, DatoMedicion, FormaConsumo, LecturaConsumo, LecturaTablero, PerfilVehiculo, TipoVehiculo, UnidadConsumo, VehiculoMedicion } from './modelo';
+import type { Combustible, DatoMedicion, FormaConsumo, LecturaConsumo, LecturaTablero, Octanaje, PerfilVehiculo, TipoVehiculo, UnidadConsumo, VehiculoMedicion } from './modelo';
 import { FORMATO_REGISTRO, nuevoId } from './modelo';
 import { siguienteAlias } from './repositorio';
 
@@ -27,6 +27,8 @@ export interface BorradorAlta {
   motor: string;
   /** `null` = no respondió; 'no_se' = respondió «No lo sé». */
   combustible: Combustible | 'no_se' | null;
+  /** Solo si el combustible es bencina; se descarta si cambia a otro. */
+  octanaje: Octanaje | null;
   trip: LecturaTablero | null;
   odometro: LecturaTablero | null;
   consumo: FormaConsumo | null;
@@ -44,6 +46,7 @@ export const borradorVacio = (): BorradorAlta => ({
   anio: '',
   motor: '',
   combustible: null,
+  octanaje: null,
   trip: null,
   odometro: null,
   consumo: null,
@@ -113,6 +116,7 @@ export function vehiculoDesdeAlta(b: BorradorAlta, previo: VehiculoMedicion | nu
     modelo: texto(b.modelo),
     anio: anioValido(b.anio),
     motor: texto(b.motor),
+    octanaje: b.combustible === 'gasolina' ? b.octanaje : null,
     trip: b.trip,
     odometro: b.odometro,
     consumo:
@@ -160,6 +164,7 @@ export function borradorDesdeVehiculo(v: VehiculoMedicion): BorradorAlta {
     anio: p?.anio != null ? String(p.anio) : '',
     motor: p?.motor ?? '',
     combustible: v.combustible ?? (p ? 'no_se' : null),
+    octanaje: p?.octanaje ?? null,
     trip: p ? p.trip : lecturaDe(v.resolucionTripKm),
     odometro: p ? p.odometro : lecturaDe(v.resolucionOdometroKm),
     consumo: consumo?.forma ?? null,
@@ -183,4 +188,5 @@ export const ETIQUETA_TIPO: Record<TipoVehiculo, string> = {
   camion_liviano: 'Camión liviano',
   otro: 'Otro',
 };
+export const ETIQUETA_OCTANAJE: Record<Octanaje, string> = { '93': '93 octanos', '95': '95 octanos', '97': '97 octanos', no_se: 'No lo sé' };
 export const ETIQUETA_COMBUSTIBLE: Record<Combustible, string> = { gasolina: 'Bencina', diesel: 'Diésel', otro: 'Otro' };
