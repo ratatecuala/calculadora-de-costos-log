@@ -644,3 +644,19 @@ Texto literal del propietario:
 **A-95, entrega (29-11-2026, hora de Chile):** arquitectura **PROPUESTA** en [35](35-arquitectura-android.md). Recomienda Capacitor 8 y la herramienta de medición como primer MVP, con plan por etapas A0–A8. Decisiones pendientes D-AND-1 a D-AND-7 ([35 §16](35-arquitectura-android.md#16-decisiones-pendientes-del-propietario)). Relación con A-49: ver D-AND-7.
 
 **A-95, conciliación de A0 (29-11-2026, hora de Chile):** revisión de Codex ([matriz](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266672194)) y [auditoría conjunta de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266979843), favorable a Capacitor 8 y a un primer candidato **privado** de medición; el MVP comercial requiere además A7 y la nueva etapa A7b. Correcciones incorporadas en [35 §19–§20](35-arquitectura-android.md#20-conciliación-de-a0-tras-la-auditoría-conjunta-de-gpt-29-11-2026). **A0 sigue abierto** hasta tu aprobación explícita de D-AND-1 a D-AND-7.
+
+## Aprobación del 29-11-2026 (hora de Chile): decisiones D-AND de la arquitectura Android (A-96)
+
+El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-2026, 23:31 hora de Chile), la opción literal **«Aprobar las 7 recomendadas»** ante la pregunta **«¿Apruebas las 7 decisiones D-AND recomendadas para cerrar A0?»**. Registro literal en #43. **APROBADA.** Cierra la etapa A0 de [35](35-arquitectura-android.md#16-decisiones-pendientes-del-propietario).
+
+| ID | Decisión aprobada |
+|---|---|
+| D-AND-1 | Primer APK: herramienta de medición de #57 como candidato **privado**; producto comercial integrado después (A7 + A7b) |
+| D-AND-2 | Capacitor como base de la app móvil, **condicionado a la prueba de A1** |
+| D-AND-3 | Compilación local en el PC del propietario; no en artefactos del repositorio público |
+| D-AND-4 | Diferir la creación de cuentas hasta tener un candidato probado y un canal autorizado; revisar antes de enero de 2027 |
+| D-AND-5 | Procedencias «leído de foto, confirmado por el usuario» y «medido por GPS» como fuentes distintas, nunca promovidas a cobro o consumo comprobado; coordinadas con Codex |
+| D-AND-6 | Proteger el Worker de medición antes de cualquier distribución y conservar su origen hasta restaurar los datos en la app |
+| D-AND-7 | Web complementaria durante el MVP Android |
+
+**No autoriza** iniciar A1 (instalar Capacitor ni dependencias, crear `android/`), crear cuentas, desplegar ni publicar: A1 requiere autorización aparte.

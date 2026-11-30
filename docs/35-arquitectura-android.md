@@ -1,6 +1,6 @@
 # 35 · Arquitectura de migración a Android (MVP Android primero)
 
-**Estado: PROPUESTO, versión conciliada de A0 (29-11-2026, hora de Chile)** tras la revisión de Codex (§19) y la auditoría conjunta de GPT (§20). Documento de investigación y arquitectura encargado por el propietario con la directiva A-95 ([07](07-decisiones.md)). **No** inicia la migración, **no** instala dependencias, **no** crea cuentas ni servicios, **no** activa facturación y **no** publica aplicaciones. Cada etapa del §15 necesita su propia autorización.
+**Estado: A0 CERRADA con las decisiones D-AND aprobadas (A-96); resto del plan PROPUESTO. Versión conciliada de A0 (29-11-2026, hora de Chile)** tras la revisión de Codex (§19) y la auditoría conjunta de GPT (§20). Documento de investigación y arquitectura encargado por el propietario con la directiva A-95 ([07](07-decisiones.md)). **No** inicia la migración, **no** instala dependencias, **no** crea cuentas ni servicios, **no** activa facturación y **no** publica aplicaciones. Cada etapa del §15 necesita su propia autorización.
 
 **Autor:** Claude Code (arquitectura e integración, A-86). Las afirmaciones técnicas sobre plataformas se apoyan en documentación oficial consultada el 29-11-2026 (§21). Las hipótesis de dominio (contenido de las boletas, comportamiento real del GPS en ruta) están marcadas **POR VALIDAR** y, si requieren investigación de fondo, van a Deep Research mediante GPT (AGENTS.md §1.6).
 
@@ -375,6 +375,8 @@ Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudfla
 ---
 
 ## 16. Decisiones pendientes del propietario
+
+**APROBADAS las siete recomendaciones el 29-11-2026 (A-96, [07](07-decisiones.md)). A0 cerrada; A1 requiere autorización aparte.**
 
 | ID | Pregunta | Recomendación |
 |---|---|---|
