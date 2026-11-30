@@ -131,7 +131,7 @@ Todas quedaron resueltas con las decisiones D-MR aprobadas el 30-11-2026 (A-101,
 |---|---|---|
 | Sistema de diseño Modo Ruta | Tokens como variables CSS, fuentes empaquetadas, 11 componentes React, íconos SVG locales | MR1 |
 | Armazón de navegación | `TopBar`, `BottomNav` de cuatro pestañas, rutas internas, botón Atrás y márgenes de sistema | MR1 |
-| Máquina de estados del viaje | Cuatro ejes separados (viaje, conducción, conectividad y procedencia); parada que vuelve a «En curso»; flujo manual sin GPS; sin cierre ni cancelación automáticos (D-MR-3); contrato en [38](38-contrato-modo-ruta.md) | MR2 |
+| Máquina de estados del viaje | Cuatro ejes separados (viaje, conducción, conectividad y procedencia); parada que vuelve a «En curso» solo con «Seguir» del usuario; flujo manual sin GPS; sin cierre ni cancelación automáticos (D-MR-3); contrato en [38](38-contrato-modo-ruta.md) | MR2 |
 | Puerto `Viaje`/`Ubicacion` y servicio nativo | Servicio en primer plano de tipo `location`, persistencia nativa de la traza, velocidad, interrupciones | MR3 |
 | Modo conducción | Pantalla de una acción, `HoldToConfirmButton` condicionado a la velocidad y `DriveStatusPill` | MR3 |
 | Puerto `LectorTexto` y cámara | ML Kit en el teléfono para el odómetro; boleta por OCR y, si se confirma, PDF417 | MR4 |
@@ -189,7 +189,7 @@ Todas quedaron resueltas con las decisiones D-MR aprobadas el 30-11-2026 (A-101,
 - **Modelo (de 35 §8):** servicio en primer plano de tipo `location`, iniciado por una acción visible del usuario (mantener «Iniciar»), con notificación fija y persistencia nativa de la traza, independiente del WebView.
 - **Lo que pide el diseño además:** detección automática de partida y detención, modo conducción por velocidad, cierre automático y medición con la pantalla apagada desde el inicio. Resuelto por D-MR-2 y D-MR-3 (A-101).
 - **Decisión aprobada (D-MR-2 y D-MR-3):** el viaje parte con mantener «Iniciar» y el permiso «mientras se usa». Una vez iniciado, el servicio sigue con la pantalla apagada. El modo conducción y la pregunta de cierre existen **solo dentro** de un viaje iniciado; terminar siempre lo decide el usuario. El permiso «todo el tiempo» y la actividad física quedan para una etapa posterior, si se demuestra necesario y se cumple la política de Play.
-- **Recalculado:** km por suma de tramos con filtro de precisión y saltos (35 §8.3); tiempos en movimiento y detenido. Un tramo sin señal y sin otra evidencia es **desconocido**: no se inventa su distancia. Solo se completa con una fuente explícita (odómetro confirmado al cerrar o la ruta prevista, rotulada como estimada) y conserva esa procedencia.
+- **Recalculado:** km por suma de tramos con filtro de precisión y saltos (35 §8.3); tiempos en movimiento y detenido, sin asignar el tiempo detenido a espera comercial ni a los segmentos A-89 (38 §2.2). Un tramo sin señal y sin otra evidencia es **desconocido**: no se inventa su distancia. Solo se completa con una fuente explícita (odómetro confirmado al cerrar o la ruta prevista, rotulada como estimada) y conserva esa procedencia.
 - **Velocidad para el modo conducción:** de la ubicación (`speed`) con suavizado, exigiendo precisión suficiente e **histéresis** (umbrales distintos para entrar y salir). Los valores 10 km/h y 3 km/h durante 5 s son **hipótesis de experiencia**, no económicas, sujetas a prueba (D-MR-3). Con velocidad desconocida (sin GPS o precisión mala), la app **no** cierra ni cancela nada y supone que el vehículo puede estar en movimiento.
 - **Sin GPS:** flujo manual. Para iniciar o terminar, el usuario confirma que está detenido; en marcha no se muestran formularios.
 - **Privacidad:** solo el resumen se guarda por defecto; la traza completa se descarta al cerrar salvo elección explícita (35 §8.3).
@@ -322,7 +322,7 @@ Cada etapa necesita **autorización propia** y entrega con datos ficticios hasta
 
 | Etapa | Qué entrega | 35 | Depende de | Responsable principal (A-86) |
 |---|---|---|---|---|
-| **MR0 · Decisiones y contratos** | Respuestas a D-MR-1 a D-MR-14 (**hechas**, A-101); contrato detallado de [38](38-contrato-modo-ruta.md) (**redactado**, revisión de Codex pendiente); contrato de estados del viaje y de los tres costos; clases de procedencia nuevas (D-AND-5); matriz de aceptación de Codex para Modo Ruta; auditoría de GPT de este plan | — | A-100 | Propietario; Claude (contratos); Codex (matriz); GPT (auditoría) |
+| **MR0 · Decisiones y contratos** | Respuestas a D-MR-1 a D-MR-14 (**hechas**, A-101); contrato detallado de [38](38-contrato-modo-ruta.md) (**v1.1**, tras la auditoría de GPT; validación de Codex pendiente); contrato de estados del viaje y de los tres costos; clases de procedencia nuevas (D-AND-5); matriz de aceptación de Codex para Modo Ruta; auditoría de GPT de este plan | — | A-100 | Propietario; Claude (contratos); Codex (matriz); GPT (auditoría) |
 | **MR1 · Sistema de diseño y armazón** | Tokens, fuentes empaquetadas, 11 componentes React, navegación de cuatro pestañas, pantallas de Inicio, Permisos (solo explicación), Ajustes y Error general con datos ficticios | A2 | A1 aceptada; D-MR-1, D-MR-13 | Claude; Codex revisa |
 | **MR2 · Ciclo del viaje sin GPS** | Máquina de estados; inicio y cierre explícitos con mantener presionado; parada; cancelar con deshacer y 30 días; viaje con kilometraje (odómetro); cierre de viaje; historial simple | A2–A3 | MR1; D-MR-3 | Claude (estados y pantallas); Codex (pruebas de transiciones) |
 | **MR3 · GPS y modo conducción** | Servicio nativo de ubicación; recalculado; modo conducción; GPS interrumpido; Sin GPS; permiso denegado | A5 | MR2; A3 (persistencia); D-MR-2, D-MR-3 | Claude; Codex (pruebas en dispositivo) |
@@ -480,5 +480,5 @@ La [revisión de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/p
 - MR0: decisiones cerradas, contratos y matriz pendientes; sin cierre técnico.
 - §6: A1 aceptada como requisito de MR1, con autorizaciones separadas.
 
-Se redactó el contrato documental de [38](38-contrato-modo-ruta.md) para la revisión de Codex después de A1.
+Se redactó el contrato documental de [38](38-contrato-modo-ruta.md) para la revisión de Codex después de A1. La versión 1.1 (A-100d) resuelve la auditoría de GPT 7272508412 y precisa, sin cambiar las D-MR: solo el usuario cambia el viaje (el sensor no reanuda y la pregunta de cierre es un aviso), la conducción `detenido` no asigna espera comercial y la economía reutiliza el contrato A-89 real.
 - La reutilización porcentual sigue siendo una **ESTIMACIÓN**.

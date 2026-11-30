@@ -732,3 +732,11 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-100c | **APROBADA.** Coherencia de [37](37-plan-modo-ruta.md) y contratos definitivos en [38](38-contrato-modo-ruta.md) v1.0 | Solo planificación documental; **no** inicia MR1 ni interviene A1 | PR #69 |
+
+## Pedido del 30-11-2026 (hora de Chile): contratos de Modo Ruta, versión 1.1 (A-100d)
+
+05:08 hora de Chile ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7272612887)): preparar la versión 1.1 del contrato resolviendo la [auditoría de GPT sobre `dfbc346`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7272508412), manteniendo las 14 decisiones de A-101 y la capa complementaria de análisis económico.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100d | **APROBADA.** [38](38-contrato-modo-ruta.md) v1.1, preparada para la validación independiente y documental de Codex | No modificar A-89, implementar funcionalidades ni intervenir A1. MR1 sigue requiriendo A1 aceptada, cierre técnico de MR0 y autorización expresa | PR #69 |
