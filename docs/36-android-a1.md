@@ -90,7 +90,7 @@ npm run android:apk
 ```
 La primera vez tarda entre 5 y 15 minutos. Al final aparece la ruta de `salida-android\medicion-a1-debug.apk`.
 
-`<SHA auditado>` es el commit que Codex reauditó y el propietario aprobó para compilar (hoy candidato `1a4ea72`, pendiente de reauditoría). Para un candidato nuevo: `git fetch origin`, `git checkout <nuevo SHA auditado>`, `npm ci` y `npm run android:apk`. No usar `git pull`.
+`<SHA auditado>` es el commit que Codex reauditó y el propietario aprobó para compilar (hoy `1a4ea72`, reauditado por Codex el 30-11 en el [informe 7270247585](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7270247585); el script de torre `scripts/android-a1/preparar-torre.ps1` ya está fijado a ese SHA). Para un candidato nuevo: `git fetch origin`, `git checkout <nuevo SHA auditado>`, `npm ci` y `npm run android:apk`. No usar `git pull`.
 
 ### 5.3 Instalar en el Samsung Galaxy S24 FE
 1. Conectar el teléfono por USB. En el aviso del teléfono, elegir «Transferir archivos».
