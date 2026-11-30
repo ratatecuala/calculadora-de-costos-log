@@ -189,7 +189,7 @@ Atributos estables: `data-iniciar`, `data-viaje`, `data-respaldo-exportar`, `dat
   - su `atomicidad.mjs` actualizada: OK.
 
 Pendiente:
-- El `scripts/ci-medicion/` de esta rama todavía navega con la barra visible desde el inicio, así que su paso de atomicidad fallará hasta integrar #60.
+- ~~El paso de atomicidad de `scripts/ci-medicion/` fallaba con la barra visible desde el inicio.~~ **Resuelto** al integrar #60 (`8a31b89`): CI verde en `8a31b89` y en `b84cfe4`.
 - Falta la prueba en el teléfono real.
 
 #### Ajustes tras la revisión de GPT (A-92, 29-11-2026, autorizados por el propietario)
@@ -290,7 +290,7 @@ No se recomienda publicar la herramienta dentro del staging comercial existente:
 
 - **D-1:** la prueba en el teléfono real requiere la autorización de §7.
 - **Dependencia de #55:** el PR #57 incluye el merge de la rama de Codex; su diff se reduce cuando #55 se integre en la base. Si Codex publica otra versión del contrato, se vuelve a hacer merge (nunca rebase de commits ajenos).
-- **CI para #57:** resuelta por Codex con `fase0-medicion.yml` (§4). Falta confirmar la corrida remota sobre el HEAD que incluye A-91.
-- **A-92:** el paso de atomicidad de `scripts/ci-medicion/` necesita las pruebas de Codex del PR #60 (§3.2).
+- **CI para #57:** resuelta por Codex con `fase0-medicion.yml` (§4); verde sobre `b84cfe4`.
+- **A-92:** atomicidad resuelta con #60 (`8a31b89`). `b84cfe4` con CI verde ([ejecución 46326581276](https://github.com/ratatecuala/calculadora-de-costos-log/actions/runs/46326581276)), regresión conjunta de Codex en el borrador #63 y [auditoría favorable de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/57#issuecomment-7265136735). Siguiente: actualizar el Worker privado solo con OK expreso del propietario (respaldo previo, mismo origen, secreto y configuración intactos, vía de vuelta atrás) y luego la prueba en el teléfono con datos ficticios.
 - **#12:** criterios estadísticos por aprobar. Los objetivos que se muestran son exploratorios.
 - **Revisión independiente** (Codex o GPT) del módulo antes de cualquier publicación.
