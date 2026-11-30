@@ -1,0 +1,33 @@
+name: A1 · Compatibilidad aislada de Zod
+on:
+  push:
+    branches: ['codex/a1-evaluar-zod-aislado']
+permissions:
+  contents: read
+jobs:
+  compatibilidad:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - id: setup
+        name: Probar el parche mínimo publicado en un directorio desechable
+        run: |
+          npm ci --no-fund --no-audit
+          npm install --save-exact --ignore-scripts --no-fund --no-audit zod@4.6.6
+          node -e "const v=require('zod/package.json').version;if(v!=='4.6.6')process.exit(1);console.log('Zod '+v)"
+      - name: Auditar el conjunto de producción experimental
+        run: npm audit --omit=dev
+      - name: Compilar los contratos TypeScript
+        if: ${{ !cancelled() && steps.setup.conclusion != 'failure' }}
+        run: npm run typecheck
+      - name: Regresión unitaria del experimento
+        if: ${{ !cancelled() && steps.setup.conclusion != 'failure' }}
+        run: npm test
