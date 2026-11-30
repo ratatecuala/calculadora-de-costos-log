@@ -1,0 +1,28 @@
+name: Fase 0 · Preparación local del CSV
+on:
+  pull_request:
+    branches: ['codex/fase-0b-instrumento-campo']
+    paths:
+      - 'scripts/campo/preparar_csv_privado.py'
+      - 'tests/campo/test_preparar_csv_privado.py'
+      - 'tests/campo/comprobar-csv.mjs'
+      - '.github/workflows/preparar-csv.yml'
+permissions:
+  contents: read
+jobs:
+  datos-ficticios:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Cuatro ensayos ficticios, validación e intercambio del contrato vigente
+        env:
+          VITE_NODE_CSV: ./node_modules/.bin/vite-node
+        run: python3 tests/campo/test_preparar_csv_privado.py
