@@ -88,8 +88,15 @@ export async function abrirHistorico(archivo) {
   const texto = readFileSync(archivo, 'utf8');
   const resultado = await llamar('abrirHistorico', texto);
   const enWebView = (await llamar('lecturas')).at(-1);
-  evidencia.historicos.push({ archivo: archivo.split(/[\\/]/).pop(), host: createHash('sha256').update(texto).digest('hex'), enWebView });
+  const host = createHash('sha256').update(texto).digest('hex');
+  const nombre = archivo.split(/[\\/]/).pop();
+  evidencia.historicos.push({ archivo: nombre, host, enWebView });
   guardarEvidencia();
+  // Cotejo en el host (A1-07): la WebView recibió exactamente los bytes del archivo, el almacenamiento no
+  // cambió al abrir el histórico y no hubo escrituras. Cualquier discrepancia detiene la aceptación.
+  if (!enWebView || enWebView.recibido !== host || enWebView.antes !== enWebView.despues || enWebView.escrituras !== 0) {
+    throw Error(`Histórico ${nombre}: lectura en la WebView discrepante ${JSON.stringify({ host, ...enWebView })}`);
+  }
   return resultado;
 }
 export async function iniciarSesion(inicial, caso, comunes) {
