@@ -660,3 +660,20 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | D-AND-7 | Web complementaria durante el MVP Android |
 
 **No autoriza** iniciar A1 (instalar Capacitor ni dependencias, crear `android/`), crear cuentas, desplegar ni publicar: A1 requiere autorización aparte.
+
+## Autorización del 29-11-2026 (hora de Chile): etapa A1 de Android (A-97 y A-97b)
+
+**A-97** (23:34 hora de Chile, hilo del proyecto; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7267143957)):
+
+> Autorizo iniciar exclusivamente la etapa A1 de migración Android. Construir la primera APK privada de medición con Capacitor 8, siguiendo la arquitectura aprobada y los siete criterios de aceptación de Codex. Utilizar únicamente datos ficticios. Mantener A-89 intacto y trabajar en una rama aislada. No crear cuentas, generar gastos, fusionar PR ni desplegar servicios. Coordinar con Codex y proporcionarme instrucciones sencillas para preparar mi computador e instalar la APK en mi teléfono. El rediseño Modo Ruta se incorporará posteriormente.
+
+**A-97b** (23:37 hora de Chile, hilo del proyecto; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7267349110)):
+
+> Actualizamos los criterios de compatibilidad de A1. * Android 13 (API 33) como versión mínima propuesta. * Utilizar emuladores para Android 13, 14, 15 y 16. * Samsung Galaxy S24 FE como dispositivo físico principal. * Simular también equipos con recursos limitados. * No comprar teléfonos adicionales. Actualizar la arquitectura y matriz de aceptación. Mantener todos los demás requisitos de seguridad, conservación y regresión. Avanzar con A1 utilizando datos ficticios y presupuesto $0.
+
+| ID | Decisión | Límites |
+|---|---|---|
+| A-97 | **APROBADA.** Etapa A1: primera APK privada de medición con Capacitor 8, criterios A1-01 a A1-07 de Codex, rama aislada | Solo datos ficticios; A-89 intacto. **No autoriza** cuentas, gastos, despliegues, merge ni etapas A2 en adelante. Modo Ruta, después |
+| A-97b | **APROBADA.** minSdk 33 (Android 13); emuladores API 33–36 y uno de bajos recursos; Samsung Galaxy S24 FE como físico principal | Presupuesto $0, sin comprar teléfonos. Se mantienen los demás requisitos de seguridad, conservación y regresión |
+
+**Estado (30-11):** implementación en el [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67), borrador, rama `claude/android-a1`. Detalle en [36](36-android-a1.md). La APK la compila el propietario en su PC (D-AND-3), porque el entorno en la nube no alcanza el SDK de Android.

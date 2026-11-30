@@ -1,0 +1,8 @@
+{
+	"appId": "app.medicion.privada",
+	"appName": "Medición privada",
+	"webDir": "dist-medicion",
+	"android": {
+		"allowMixedContent": false
+	}
+}
