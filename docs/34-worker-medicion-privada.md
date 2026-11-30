@@ -1,6 +1,6 @@
 # 34 · Worker privado `medicion-privada` (A-91 Frente B)
 
-**Estado (26-11-2026, hora de Chile):** **desplegado** en la cuenta del propietario (plan Workers Free confirmado por él) a las 04:21, desde `77e5c31` (CI de #57 en verde). La dirección privada **no se publica** en el repositorio. Token exclusivo del propietario, limitado a este Worker y con caducidad de 7 días, inyectado por el proxy del entorno (nunca visible para el agente). El despliegue se hizo con la API REST de scripts (`PUT …/workers/scripts/medicion-privada`), sin tocar otros Workers. Contraseña temporal solo para las pruebas; el propietario la reemplaza por la definitiva en el panel (§6). Autorización: [A-91 en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7183824623). Propuesta original: [31 §7](31-herramienta-medicion-implementacion.md).
+**Estado (30-11-2026, hora de Chile):** **actualizado a `b84cfe4`** (alta guiada A-92) el 29-11 a las 21:24, con [A-93](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7265167726). Misma dirección y misma contraseña (la definitiva que el propietario puso en el panel el 26-11, no reenviada ni leída). Resultados en §4.3. **Antes (26-11-2026):** **desplegado** en la cuenta del propietario (plan Workers Free confirmado por él) a las 04:21, desde `77e5c31` (CI de #57 en verde). La dirección privada **no se publica** en el repositorio. Token exclusivo del propietario, limitado a este Worker y con caducidad de 7 días, inyectado por el proxy del entorno (nunca visible para el agente). El despliegue se hizo con la API REST de scripts (`PUT …/workers/scripts/medicion-privada`), sin tocar otros Workers. Contraseña temporal solo para las pruebas; el propietario la reemplaza por la definitiva en el panel (§6). Autorización: [A-91 en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7183824623). Propuesta original: [31 §7](31-herramienta-medicion-implementacion.md).
 
 ## 1. Qué es
 
@@ -46,6 +46,40 @@ Un Worker de Cloudflare **nuevo y separado** que sirve solo el build de la herra
 - La redirección HTTP → HTTPS no se pudo comprobar desde el entorno (sin salida HTTP); la cubre la prueba unitaria.
 - Configuración comprobada por la API: un solo secreto (`MEDICION_BASIC_AUTH`), sin otros bindings, sin observabilidad ni logpush.
 - **Pendiente:** teléfono físico del propietario y cambio a su contraseña definitiva.
+
+## 4.3 Actualización a `b84cfe4` (A-93, Claude, 29/30-11-2026)
+
+**Antes de subir:**
+- Plan y configuración comprobados por la API: un solo binding (`MEDICION_BASIC_AUTH`, secreto), sin observabilidad ni logpush, `workers.dev` activo y vistas previas apagadas. Sin servicios nuevos: costo $0.
+- Versión en servicio: la **número 3** (26-11, 10:18 UTC, cambio de contraseña del propietario en el panel). Su código se descargó y coincide byte a byte con el build de `77e5c31` (SHA-256 `cd3fdac8…`). Copia guardada fuera del repositorio para volver atrás.
+- **Ensayo local de la actualización con datos** (`wrangler dev`, mismo origen, Pixel 7): versión anterior → se crea un vehículo → se cambia al build nuevo → se recarga. IndexedDB **idéntico** antes y después, la caché pasa a la versión nueva, la app nueva muestra el vehículo existente y abre sin conexión. 0 peticiones a otros orígenes. La base `medicion.v1` no cambia de versión y nada borra datos al actualizar.
+
+**Subida:** `PUT …/workers/scripts/medicion-privada` con `keep_bindings: ["secret_text"]`. El secreto **no se envía ni se toca**. Observabilidad apagada y logpush desactivado de forma explícita. El despliegue nuevo apunta a la versión 4 al 100 %. El código publicado coincide byte a byte con el build de `b84cfe4` (SHA-256 `d98395b7…`).
+
+**Después de subir, contra la dirección privada:**
+- Sin credenciales, `/`, `/index.html`, `/sw.js`, los dos assets y una ruta inexistente responden **401**. POST, la contraseña temporal antigua y una contraseña falsa también dan 401. Como el Worker responde 401 y no 503, el secreto sigue presente y bien formado.
+- Cabeceras: HSTS, `noindex`, `no-referrer`, `private, no-store`.
+- **No verificado en la dirección real con contraseña:** el agente no conoce la contraseña definitiva y no la pide. Lo cubre el mismo build servido localmente por el Worker con una contraseña de prueba:
+  - `probar-acceso.mjs`: 15/15, incluidos el service worker, la persistencia en IndexedDB y la apertura sin conexión;
+  - e2e completo: **145 comprobaciones, 0 fallas** (Pixel 7 y PC), con sin conexión, CSV, paquete importado por la CLI de #55, reimportación idempotente y vehículo del formato anterior.
+
+**Hallazgo: la actualización en un teléfono que ya tiene la app.** El service worker anterior responde todo desde su caché. El navegador busca un `sw.js` nuevo, pero **no siempre envía la contraseña** en esa petición:
+- con la sesión del navegador viva (credenciales recordadas), la actualización llega en la primera recarga y conserva los datos (probado);
+- después de cerrar el navegador por completo, la petición de `sw.js` recibe 401 y el teléfono **sigue con la versión anterior**, sin perder datos (probado en Chromium). En Chrome Android real queda **POR VALIDAR**.
+
+Si en el teléfono no aparece la pantalla nueva («Inicio · Mi vehículo · Iniciar viaje · Registrar recarga»), **no borrar los datos del sitio sin copia**:
+1. «Exportar» → descargar la copia de seguridad (JSON).
+2. Borrar los datos del sitio en Chrome (§3).
+3. Abrir la dirección, escribir usuario y contraseña.
+4. Importar la copia. La importación es todo o nada y acepta el formato anterior.
+
+Para que las próximas actualizaciones lleguen solas, una opción es servir **solo `sw.js`** sin contraseña. No contiene datos, solo los nombres de los archivos y la versión. Cambia la garantía «contraseña en todo» y requiere la aprobación del propietario: **PROPUESTO**.
+
+**Volver a la versión anterior:**
+- **Panel:** Workers & Pages → `medicion-privada` → Deployments → versión 3 → «Rollback».
+- **API:** `POST …/workers/scripts/medicion-privada/deployments` con la versión 3 al 100 %.
+
+La versión 3 conserva la contraseña definitiva. Los datos del teléfono no dependen de la versión del Worker.
 
 ## 5. Procedimiento de despliegue (para la sesión que tenga el token)
 
