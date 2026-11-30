@@ -8,6 +8,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { esNativo } from './plataforma';
 import './medicion.css';
 
 const activa = import.meta.env.VITE_FF_MEDICION === '1';
@@ -27,7 +28,8 @@ if (raiz) {
 }
 
 // Sin conexión: el service worker solo existe en el build (en desarrollo, Vite sirve módulos sueltos).
-if (activa && !import.meta.env.DEV && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+// En la app Android (Capacitor) no hace falta: los archivos ya vienen dentro del APK (A-97).
+if (activa && !import.meta.env.DEV && !esNativo() && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
     /* Sin service worker la herramienta funciona igual con conexión; la pantalla Historial lo informa. */
   });

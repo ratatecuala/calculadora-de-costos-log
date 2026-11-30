@@ -105,7 +105,7 @@ describe('Accesos y recursos', () => {
 
 describe('Datos de la carga (cliente) y recursos internos (transportista)', () => {
   it('la clasificación cubre exactamente los campos de los contratos', () => {
-    expect(Object.keys(CARGO_ITEM_AUDIENCE).sort()).toEqual(Object.keys(cargoItemSchema.innerType().shape).sort());
+    expect(Object.keys(CARGO_ITEM_AUDIENCE).sort()).toEqual(Object.keys(cargoItemSchema.shape).sort());
     expect(Object.keys(STOP_AUDIENCE).sort()).toEqual(Object.keys(stopSchema.shape).sort());
     expect(Object.keys(RESOURCE_BLOCK_AUDIENCE).sort()).toEqual(Object.keys(resourcesSchema.shape).filter((k) => k !== 'stops').sort());
   });

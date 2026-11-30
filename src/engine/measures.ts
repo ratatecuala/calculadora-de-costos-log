@@ -1,3 +1,4 @@
+import { componerMedidas } from './composicion';
 import { ceilTo } from './rounding';
 import type { Bounded, CostItem, ItemCategory, Measures } from './types';
 
@@ -15,7 +16,7 @@ export class InvalidMarginError extends Error {}
 /** Monto inválido que llega al motor sin pasar por `buildCostItems` (C-1, A-50). */
 export class InvalidAmountError extends Error {}
 
-function sumCategory(items: CostItem[], categories: ItemCategory[], lowerIsSafe: boolean): Bounded {
+function sumCategory(items: CostItem[], categories: ItemCategory[]): Bounded {
   let value = 0;
   const missing: string[] = [];
   for (const item of items) {
@@ -23,14 +24,14 @@ function sumCategory(items: CostItem[], categories: ItemCategory[], lowerIsSafe:
     if (item.amount === null) missing.push(item.id);
     else value += item.amount;
   }
-  return { value, type: missing.length === 0 ? 'estimado' : lowerIsSafe ? 'cotaInferior' : 'cotaSuperior', missing };
+  return { value, type: missing.length === 0 ? 'estimado' : 'cotaInferior', missing };
 }
 
 /**
  * Las medidas de la v1 (docs/03 §2 y §3C). Con datos faltantes:
  * los costos son cotas INFERIORES y lo que queda es cota SUPERIOR.
  */
-export function computeMeasures(input: MeasureInput): Measures {
+export function validarMedidas(input: MeasureInput): void {
   const m = input.margin;
   if (!(m >= 0 && m <= 0.8)) throw new InvalidMarginError('El margen debe estar entre 0 % y 80 %');
   const rawSurcharges = input.surcharges ?? 0;
@@ -39,44 +40,29 @@ export function computeMeasures(input: MeasureInput): Measures {
   for (const it of input.items) {
     if (it.amount !== null && !(Number.isFinite(it.amount) && it.amount >= 0)) throw new InvalidAmountError(`Partida inválida: ${it.id}`);
   }
-  // Recargos negativos: comportamiento no especificado (NE-1, docs/15); se mantienen en 0.
-  const surcharges = Math.max(0, rawSurcharges);
+}
 
-  const D = sumCategory(input.items, ['desembolso'], true);
-  const W = sumCategory(input.items, ['desgaste'], true);
-  const CF = sumCategory(input.items, ['fijo'], true);
-  const R = sumCategory(input.items, ['remuneracion'], true);
-  const cost = sumCategory(input.items, ['desembolso', 'desgaste', 'fijo', 'remuneracion'], true);
-
-  if (!Number.isFinite(cost.value / (1 - m) + surcharges)) throw new InvalidAmountError('Monto fuera de rango');
-  // Válido como cota inferior del precio sugerido completo por monotonía del techo (§3C).
-  const suggested: Bounded = {
-    value: ceilTo(cost.value / (1 - m) + surcharges, 1000),
-    type: cost.type,
-    missing: cost.missing,
+export function computeMeasures(input: MeasureInput): Measures {
+  validarMedidas(input);
+  const sum = (...categories: ItemCategory[]) => sumCategory(input.items, categories);
+  const balance = (...totals: Bounded[]): Bounded | null => {
+    if (input.price == null) return null;
+    const missing = totals.flatMap(total => total.missing);
+    return {
+      value: totals.reduce((value, total) => value - total.value, input.price),
+      type: missing.length ? 'cotaSuperior' : 'estimado',
+      missing,
+    };
   };
-
-  const P = input.price ?? null;
-  const upper = (value: number, missing: string[]): Bounded => ({
-    value,
-    type: missing.length === 0 ? 'estimado' : 'cotaSuperior',
-    missing,
-  });
-  const afterTrip = P === null ? null : upper(P - D.value, D.missing);
-  const afterAllCosts = P === null ? null : upper(P - D.value - W.value - CF.value, [...D.missing, ...W.missing, ...CF.missing]);
-  const overGoal = P === null ? null : upper(P - cost.value, cost.missing);
-
+  const suggest = (base: Bounded): Bounded => {
+    const raw = base.value / (1 - input.margin) + Math.max(0, input.surcharges ?? 0);
+    if (!Number.isFinite(raw)) throw new InvalidAmountError('Monto fuera de rango');
+    return { ...base, value: ceilTo(raw, 1000) };
+  };
+  const m = componerMedidas(sum, balance, suggest);
   return {
-    D,
-    W,
-    CF,
-    R,
-    cost,
-    suggested,
-    afterTrip,
-    afterAllCosts,
-    overGoal,
-    complete: cost.missing.length === 0,
-    missing: cost.missing,
+    D: m.D, W: m.W, CF: m.CF, R: m.R, cost: m.base, suggested: m.sugerido,
+    afterTrip: m.trasDesembolsos, afterAllCosts: m.antesMeta, overGoal: m.sobreMeta,
+    complete: m.base.missing.length === 0, missing: m.base.missing,
   };
 }

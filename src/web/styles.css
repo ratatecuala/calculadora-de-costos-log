@@ -997,3 +997,36 @@ fieldset.segments {
   flex: 1 1 240px;
   color: var(--blue-dark);
 }
+
+.layout-modalidad .col, .modal-campo { min-width: 0; }
+.modal-campo .field { margin-bottom: 0; }
+.modal-chip {
+  min-height: 44px; padding: 0 8px; border: 0; border-radius: 5px;
+  font: inherit; font-size: .85rem; color: var(--blue-dark); background: var(--blue-soft); cursor: pointer;
+}
+.modal-origen {
+  box-sizing: border-box; max-width: min(30rem, 95vw); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px; background: var(--surface); color: var(--text);
+}
+.modal-origen::backdrop { background: rgb(10 19 29 / .45); }
+.modal-partida { display: grid; gap: .25rem; padding: .65rem 0; border-bottom: 1px solid var(--border); }
+.modal-partida select { min-height: 44px; max-width: 100%; font: inherit; background: var(--surface); color: var(--text); }
+.modal-grupo { margin: .65rem 0; border: 1px solid var(--border); }
+.layout-modalidad .ln { gap: .5rem; }
+.layout-modalidad .ln .num { text-align: right; }
+@media (max-width: 600px) {
+  .modal-origen { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 12px 12px 0 0; }
+}
+@media (min-width: 1100px) and (min-height: 640px) {
+  .layout-modalidad > .col:last-child { position: sticky; top: 8px; align-self: start; max-height: calc(100vh - 16px); overflow: auto; }
+}
+@media (prefers-color-scheme: dark) {
+  .layout-modalidad, .modal-origen {
+    color-scheme: dark; --surface: #202a36; --text: #f0f4f8; --text-2: #c4d0df; --border: #556475;
+    --blue-soft: #2d4159; --blue-dark: #aecbf4; --blue: #8ab2ea; --field: #8291a5;
+    --warn-bg: #3e351f; --warn-fg: #ffe09a; --bg: #17202a;
+    background: var(--bg); color: var(--text);
+  }
+  .layout-modalidad .btn, .layout-modalidad .seg-on { background: #33507a; color: white; }
+  .layout-modalidad .field-input input { color: var(--text); }
+}

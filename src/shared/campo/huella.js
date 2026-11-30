@@ -22,4 +22,4 @@ export async function envolverOriginal(datos) {
   const copia=structuredClone(datos);
   return {datos:copia,sha256:await sha256Texto(textoOriginal(copia))};
 }
-export const VERSION_MOTOR=Object.freeze({etiqueta:'motor-1.0.1',sha256:'5743dc911be5b04764a5686b706924fd706870f9f991584c1e6f501688f24677'});
+export const VERSION_MOTOR=Object.freeze({etiqueta:'motor-1.0.1',sha256:'24bcfed637c2d43e8c8dcb19f37b8fd776c6871e50a1c8a00fcb05b71646407f'});

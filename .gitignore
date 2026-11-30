@@ -27,3 +27,7 @@ Thumbs.db
 
 # Worker privado de medición (artefacto)
 build-medicion/
+
+# APK y registros de compilación Android (A1, locales)
+salida-android/
+__pycache__/

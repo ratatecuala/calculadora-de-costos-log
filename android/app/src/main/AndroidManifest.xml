@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      Etapa A1 (A-97, docs/35): APK PRIVADA de medición, solo datos ficticios.
+      - Sin INTERNET: todo sale del APK (Capacitor sirve https://localhost sin sockets). Se quita también
+        si alguna biblioteca lo agregara al manifiesto combinado.
+      - Sin copias automáticas: ni nube ni transferencia entre dispositivos (D2D). Los datos de medición
+        son sensibles; el respaldo es manual y portable (docs/35 §5.3).
+    -->
+
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/reglas_respaldo"
+        android:dataExtractionRules="@xml/reglas_extraccion"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permisos: ninguno. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>

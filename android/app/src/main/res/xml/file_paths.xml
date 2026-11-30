@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A1 (A-97): el FileProvider solo expone las copias que exporta la herramienta de medición, no todo el
+     almacenamiento externo ni toda la caché. Rutas usadas por src/medicion/plataforma.ts. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="exportaciones" path="Documents/Medición/" />
+    <cache-path name="exportaciones_temporales" path="exportacion/" />
+</paths>

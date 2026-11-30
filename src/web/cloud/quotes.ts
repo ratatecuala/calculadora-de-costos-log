@@ -128,7 +128,7 @@ export class CloudQuoteRepository implements QuoteRepository {
       // A-88: una v3 se valida y se mide antes de enviarla (tope de 16 KB de `jobs.internal`). Va por el
       // mismo RPC que la v1: la base solo exige un objeto JSON; no hace falta ninguna migración.
       let envio = job;
-      if (isSnapshotV3(job.internal)) {
+      if (isSnapshotV3(job.internal) || ('schemaVersion' in job.internal && job.internal.schemaVersion === 4)) {
         const p = toCloudPayload(job.internal);
         if (!p.ok) throw new CloudError(`No se guardó en tu cuenta: ${p.reason}.`);
         envio = { ...job, internal: p.internal as JobRecord['internal'] };

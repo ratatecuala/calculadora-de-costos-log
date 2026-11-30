@@ -9,7 +9,7 @@ export interface BusinessProfile {
   email: string;
 }
 
-import type { SnapshotV2, SnapshotV3 } from './snapshot';
+import type { SnapshotV2, SnapshotV3, SnapshotV4 } from './snapshot';
 
 export type JobStatus = 'borrador' | 'enviada' | 'aceptada' | 'rechazada' | 'realizada';
 
@@ -78,7 +78,7 @@ export interface JobInternalV1 {
   }
 
 /** v3 (A-88): toda cotización nueva sin detalle de carga; guarda parámetros y procedencia (`economia`). */
-export type JobInternal = JobInternalV1 | SnapshotV2 | SnapshotV3;
+export type JobInternal = JobInternalV1 | SnapshotV2 | SnapshotV3 | SnapshotV4;
 
 /** ¿Es un snapshot v2? (Una v1 no tiene `schemaVersion`.) */
 export function isSnapshotV2(internal: JobInternal): internal is SnapshotV2 {

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { nombreVehiculo } from './alta';
 import { AlmacenIndexedDB, pedirPersistencia, type Almacen } from './almacen';
+import { usarAtras } from './atras';
 import { IconoAuto, IconoAyuda, IconoInicio, IconoLista, IconoSurtidor } from './ilustraciones';
 import type { VehiculoMedicion } from './modelo';
 import { cargarTodo, type DatosLocales } from './repositorio';
@@ -84,6 +85,26 @@ export function App() {
     setTab(t);
     window.scrollTo?.(0, 0);
   }, []);
+
+  // Atrás de Android (solo en la app nativa): restaurar o alta → volver; otra sección → Inicio.
+  usarAtras(
+    () => {
+      if (restaurando) {
+        setRestaurando(false);
+        return true;
+      }
+      if (alta !== null) {
+        setAlta(null);
+        return true;
+      }
+      if (tab !== 'inicio') {
+        irA('inicio');
+        return true;
+      }
+      return false;
+    },
+    () => avisar('Pulsa Atrás otra vez para salir'),
+  );
 
   // Vehículo: el elegido, o automáticamente el único que hay.
   const veh = useMemo(() => {
