@@ -1,0 +1,40 @@
+name: A1 · Controles negativos de congelación
+on:
+  push:
+    branches: ['codex/a1-control-bases']
+permissions:
+  contents: read
+jobs:
+  guardas:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Dos alteraciones ficticias en copia desechable
+        run: |
+          set -eu
+          git worktree add --detach "$RUNNER_TEMP/cambios" HEAD
+          cd "$RUNNER_TEMP/cambios"
+          for ruta in src/engine/rounding.ts src/shared/campo/huella.js; do
+            printf '\n// control ficticio\n' >> "$ruta"
+            if node scripts/android-a1/verificar-bases.mjs; then echo "::error::Se aceptó $ruta modificado"; exit 1; fi
+            git restore -- "$ruta"
+          done
+      - name: Rechazar una revisión de referencia ausente
+        run: |
+          set -eu
+          base65=3dfd932835c6b91c370b389254e3375b48c1516b
+          base57=751b7184fcc7b1690514963ca3ff4d79a4cb3e6c
+          git init -q "$RUNNER_TEMP/parcial"
+          cd "$RUNNER_TEMP/parcial"
+          git fetch -q --depth=1 "file://$GITHUB_WORKSPACE" 25140001f002e0882bdd905808557f17f4af7ae6
+          git checkout -q --detach FETCH_HEAD
+          git fetch -q --depth=1 "file://$GITHUB_WORKSPACE" "$base57"
+          git cat-file -e "$base57^{commit}"
+          if git cat-file -e "$base65^{commit}" 2>/dev/null; then echo 'Configuración de control inválida'; exit 2; fi
+          if node scripts/android-a1/verificar-bases.mjs; then echo '::error::La guarda del candidato devolvió éxito sin tener #65'; exit 1; fi
