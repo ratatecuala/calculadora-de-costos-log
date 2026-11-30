@@ -156,3 +156,56 @@ jobs:
           bash scripts/diseno/i2/probar-i2.sh
           MIGRACIONES=staging bash scripts/diseno/v3/ensayar-v3.sh
           MIGRACIONES=todas bash scripts/diseno/v3/ensayar-v3.sh
+  propuesta-metadata:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Preparar Chromium de pruebas y espacio de red local
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa-navegador" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa-navegador/node_modules/.bin/playwright" install chromium --only-shell
+          sudo ip netns add medicion
+          sudo ip -n medicion link set lo up
+      - name: Generar una copia desechable con identidad de campo actual para ambos consumidores
+        run: |
+          set -euo pipefail
+          copy="$RUNNER_TEMP/a1-propuesta"
+          git worktree add --detach "$copy" 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          cd "$copy"
+          ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
+          node --input-type=module <<'JS'
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const path='src/shared/campo/huella.js';
+          const old='5743dc911be5b04764a5686b706924fd706870f9f991584c1e6f501688f24677';
+          const names=['engine/inputs.ts','engine/measures.ts','engine/rounding.ts','engine/types.ts'];
+          const digest=createHash('sha256').update(JSON.stringify(names.map(n=>[n,readFileSync('src/'+n,'utf8').replace(/\r\n/g,'\n')]))).digest('hex');
+          const src=readFileSync(path,'utf8');
+          if (src.split(old).length!==2 || digest!=='24bcfed637c2d43e8c8dcb19f37b8fd776c6871e50a1c8a00fcb05b71646407f') throw Error('Procedencia incompatible');
+          writeFileSync(path,src.replace(old,digest));
+          JS
+          test "$(git diff --name-only)" = src/shared/campo/huella.js
+          git diff --exit-code -- src/engine docs/casos-dorados-a89 scripts/ci-medicion/fixtures
+          if node scripts/android-a1/verificar-bases.mjs > "$RUNNER_TEMP/bases-propuesta"; then echo "Debería detectarse la diferencia de metadatos"; exit 1; fi
+          cat "$RUNNER_TEMP/bases-propuesta"
+          grep -F '1 diferencia(s)' "$RUNNER_TEMP/bases-propuesta"
+      - name: Repetir Vitest, contratos, paridad y medición en la copia de ensayo
+        run: |
+          cd "$RUNNER_TEMP/a1-propuesta"
+          bash scripts/ci-medicion/local.sh npm test
+          bash scripts/ci-medicion/local.sh node scripts/campo/probar-interoperabilidad.mjs
+          bash scripts/ci-medicion/local.sh python3 docs/casos-dorados-a89/aceptar.py scripts/aceptacion-a89/producto.mjs
+          bash scripts/ci-medicion/local.sh env VITE_FF_MEDICION=1 npm run build:medicion
+          bash scripts/ci-medicion/local.sh bash scripts/ci-medicion/navegador.sh
+          git diff --exit-code -- src/engine docs/casos-dorados-a89 scripts/ci-medicion/fixtures
