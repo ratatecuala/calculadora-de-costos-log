@@ -291,3 +291,7 @@ La [ejecución independiente](https://github.com/ratatecuala/calculadora-de-cost
 | Salida Zod 4 | `9a8f151a6bb282c1a324c1f92b922bd1a11216bf6876b35b965532f5a4a4b63c` |
 
 El [script Windows fijado al candidato](https://github.com/ratatecuala/calculadora-de-costos-log/blob/5452cace9f92a2e13ba79112891e35cec776fd64/scripts/android-a1/preparar-torre.ps1) pasó el [control alojado de Windows](https://github.com/ratatecuala/calculadora-de-costos-log/actions/runs/46363133931). Para aceptar A1 quedan las dos compilaciones limpias, la verificación de la APK, su certificado y las pruebas de la misma APK en E33, E34, E35, E36, L33 y el Galaxy S24 FE. La ejecución local requiere autorización del propietario. [Acta vigente](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7267220023).
+
+### Seguridad de compilación Android
+
+La [revisión de las 49 coincidencias Maven](docs/auditoria-a99-compilacion.md) clasifica exposición y correcciones, revisa el aislamiento de la torre y documenta la viabilidad de un ensayo en una VM desechable de GitHub. El candidato de producto es `1a4ea72`. La primera compilación sigue pendiente.
