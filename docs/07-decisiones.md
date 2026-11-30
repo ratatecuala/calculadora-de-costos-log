@@ -740,3 +740,11 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-100d | **APROBADA.** [38](38-contrato-modo-ruta.md) v1.1, preparada para la validación independiente y documental de Codex | No modificar A-89, implementar funcionalidades ni intervenir A1. MR1 sigue requiriendo A1 aceptada, cierre técnico de MR0 y autorización expresa | PR #69 |
+
+## Decisión del 30-11-2026 (hora de Chile): plazo de recuperación de viajes cancelados (A-102)
+
+05:42 hora de Chile ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7273256185)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-102 | **APROBADA.** 30 días como ventana de recuperación rápida de viajes cancelados, sin eliminación automática. Codex validará el contrato 1.1 después de A1 | La compilación de A1 la gestiona Codex en GitHub. No iniciar MR1 ni trabajos adicionales por ahora | [38](38-contrato-modo-ruta.md) §3.5 (v1.1.1), PR #69 |

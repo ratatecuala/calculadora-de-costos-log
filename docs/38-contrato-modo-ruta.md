@@ -1,6 +1,6 @@
 # 38 · Contratos técnicos de Modo Ruta: estados del viaje, estados económicos y capa de análisis
 
-**Estado: versión 1.1, preparada para la validación independiente de Codex (30-11-2026).** Es solo documentación. No autoriza programar, iniciar MR1, cambiar formatos históricos, fórmulas, A-89 ni A1.
+**Estado: versión 1.1.1 (1.1 con el plazo de A-102), preparada para la validación independiente de Codex (30-11-2026).** Es solo documentación. No autoriza programar, iniciar MR1, cambiar formatos históricos, fórmulas, A-89 ni A1.
 
 - **Origen:** pedido del propietario del 30-11-2026, 05:02 hora de Chile («prepara los contratos técnicos definitivos de Modo Ruta, incluyendo la capa de análisis económico, para posterior validación de Codex»; [registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7272446661)).
 - **Versión 1.1:** pedido del propietario del 30-11-2026 («Prepara la versión 1.1 resolviendo las observaciones… Mantén las 14 decisiones aprobadas en A-101 y la capa complementaria de análisis económico. No modificar A-89, implementar funcionalidades ni intervenir A1»). Resuelve la [auditoría de GPT sobre `dfbc346`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7272508412); la trazabilidad hallazgo por hallazgo está en §12.
@@ -157,7 +157,7 @@ La captura tiene sus propios eventos, registrados aunque la pantalla no cambie:
 ### 3.5 Recuperar un viaje cancelado (T10)
 
 - **«Deshacer»:** solo en los 10 s siguientes a T9, en el mismo arranque. Devuelve el viaje a `por_cerrar` si estaba activo, o a `cerrado` si la anulación era de un viaje cerrado.
-- **«Recuperar»:** solo dentro de un plazo visible desde la anulación. #57 no tiene hoy un plazo para anular viajes, así que se propone uno (hipótesis: 30 días) a fijar con Codex. Pasado el plazo, el viaje sigue cancelado y visible: no se purga. Siempre devuelve a `por_cerrar` un viaje que estaba activo, para revisarlo detenido.
+- **«Recuperar»:** solo dentro de un plazo visible desde la anulación. **30 días desde la anulación, APROBADO por el propietario (A-102, 30-11-2026)** como ventana de recuperación rápida, sin eliminación automática. Pasado el plazo, el viaje sigue cancelado y visible: no se purga ni se impide corregirlo como registro antiguo. Siempre devuelve a `por_cerrar` un viaje que estaba activo, para revisarlo detenido.
 - **No inventa duración:** el tiempo entre `anulacion` y `recuperacion` no es tiempo del viaje. Queda como intervalo sin evidencia; la duración del viaje es parcial o desconocida si no se acredita.
 - **No resucita la captura:** la captura queda detenida. Si el usuario sigue en viaje, la reanuda con T6 y se registra `captura_reanudada`.
 - **No abre un segundo viaje activo:** si el vehículo ya tiene otro viaje activo, «Recuperar» solo permite devolverlo a `cerrado` o dejarlo cancelado.
@@ -559,6 +559,7 @@ El resultado de Codex se registra en el PR #69. Si pide cambios, se publica una 
 | 0.1 | 30-11-2026 | Primer borrador (`f770883`): ejes, T1–T12, casos límite, estados económicos y capa de análisis |
 | 1.0 | 30-11-2026 | Definitiva para validación (`dfbc346`): esquemas documentales, invariantes, matriz V-1 a V-7 y TRIP alineado con #57 |
 | 1.1 | 30-11-2026 | Auditoría de GPT 7272508412: el usuario es el único que cambia el viaje (T4 y T6), guarda común al completar, flujo manual sin GPS, cierre desde parada, recuperación acotada, eventos de captura; contrato A-89 real (ocho estados, cota inferior, medidas, base, versiones, revisiones selladas, clase del dato más débil); arranque y orden durable, atomicidad, datos discriminados, respaldo nuevo y borrado personal; equivalencia estructurada y umbral con signos. Invariantes I-17 a I-23 |
+| 1.1.1 | 30-11-2026 | Enmienda sin cambios técnicos: plazo de recuperación de 30 días aprobado por el propietario (A-102, §3.5). Codex valida esta versión después de A1 |
 
 ---
 
