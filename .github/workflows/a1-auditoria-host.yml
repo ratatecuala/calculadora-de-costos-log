@@ -1,0 +1,57 @@
+name: A1 · Auditoría de host (solo datos ficticios)
+on:
+  push:
+    branches: ['codex/a1-auditoria-host-3c1e4c2']
+permissions:
+  contents: read
+jobs:
+  medicion:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Auditoría del lock completo
+        run: npm audit --json
+      - name: Auditoría de dependencias de producción
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --json
+      - name: Bases congeladas y comprobación de tipos
+        if: ${{ !cancelled() }}
+        run: |
+          git cat-file -e 3dfd932835c6b91c370b389254e3375b48c1516b^{commit}
+          git cat-file -e 751b7184fcc7b1690514963ca3ff4d79a4cb3e6c^{commit}
+          npm run android:bases
+          npm run typecheck
+      - name: Vitest
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: Oráculo, puente y adaptador A-89 de host
+        if: ${{ !cancelled() }}
+        run: |
+          python3 docs/casos-dorados-a89/verificar.py
+          python3 docs/casos-dorados-a89/test_aceptar.py
+          python3 docs/casos-dorados-a89/aceptar.py scripts/aceptacion-a89/producto.mjs
+      - name: Preparar Chromium de pruebas y espacio de red local
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa-navegador" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa-navegador/node_modules/.bin/playwright" install chromium --only-shell
+          sudo ip netns add medicion
+          sudo ip -n medicion link set lo up
+      - name: Flujos reales de medición en Chromium móvil y escritorio
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/ci-medicion/local.sh env VITE_FF_MEDICION=1 npm run build:medicion
+          bash scripts/ci-medicion/local.sh bash scripts/ci-medicion/navegador.sh
+      - name: Históricos A-89 en Chromium
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci-medicion/local.sh env VITE_FF_MODALIDADES_A89=1 node scripts/aceptacion-a89/historial-local.mjs
