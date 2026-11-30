@@ -1,0 +1,158 @@
+name: A1 · Control independiente de interoperabilidad
+on:
+  push:
+    branches: ['codex/a1-control-host-3c1e4c2']
+permissions:
+  contents: read
+jobs:
+  medicion:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Preparar Chromium de pruebas y espacio de red local
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa-navegador" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa-navegador/node_modules/.bin/playwright" install chromium --only-shell
+          sudo ip netns add medicion
+          sudo ip -n medicion link set lo up
+      - name: Flujos reales de medición en Chromium móvil y escritorio
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/ci-medicion/local.sh env VITE_FF_MEDICION=1 npm run build:medicion
+          node --input-type=module <<'JS'
+          import { createHash } from 'node:crypto';
+          import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+          const paths = ['engine/inputs.ts','engine/measures.ts','engine/rounding.ts','engine/types.ts'];
+          const version = createHash('sha256').update(JSON.stringify(paths.map(p=>[p,readFileSync('src/'+p,'utf8').replace(/\r\n/g,'\n')]))).digest('hex');
+          const old = '5743dc911be5b04764a5686b706924fd706870f9f991584c1e6f501688f24677';
+          if (version !== '24bcfed637c2d43e8c8dcb19f37b8fd776c6871e50a1c8a00fcb05b71646407f') throw Error('Base distinta');
+          let matches = 0;
+          for (const file of readdirSync('dist-medicion/assets').filter(f=>f.endsWith('.js'))) {
+            const path = 'dist-medicion/assets/'+file;
+            const before = readFileSync(path,'utf8');
+            const count = before.split(old).length - 1;
+            if (count) { matches += count; writeFileSync(path, before.replaceAll(old,version)); }
+          }
+          if (matches !== 1) throw Error('Cantidad inesperada de huellas: '+matches);
+          console.log('Control causal: una única sustitución en el bundle descartable; código fuente y pruebas intactos');
+          JS
+          git diff --exit-code -- src tests scripts
+          bash scripts/ci-medicion/local.sh bash scripts/ci-medicion/navegador.sh
+  regresion:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Vitest completo con la configuración por defecto
+        run: npm test
+      - name: Compilar ambas configuraciones
+        run: |
+          npm run build
+          VITE_FF_MODALIDADES_A89=1 npm run build -- --outDir "$RUNNER_TEMP/dist-a89"
+      - name: Oráculo inalterado y adaptador del producto
+        run: |
+          python3 docs/casos-dorados-a89/verificar.py
+          python3 docs/casos-dorados-a89/test_aceptar.py
+          python3 docs/casos-dorados-a89/aceptar.py scripts/aceptacion-a89/producto.mjs
+      - name: Instalar navegador de ensayo
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install chromium --only-shell
+          echo "NODE_PATH=$RUNNER_TEMP/qa/node_modules" >> "$GITHUB_ENV"
+      - name: Históricos en interfaz y almacenamiento con A-89 activo
+        env:
+          VITE_FF_MODALIDADES_A89: '1'
+        run: node scripts/aceptacion-a89/historial-local.mjs
+      - name: Regresión comercial de navegador con datos ficticios
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          vite=./node_modules/.bin/vite
+          $vite --host 127.0.0.1 --port 5181 --strictPort > "$RUNNER_TEMP/legado.log" 2>&1 & p1=$!
+          VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5182 --strictPort > "$RUNNER_TEMP/carga.log" 2>&1 & p2=$!
+          VITE_FF_CARGA_RECURSOS=1 $vite --host 127.0.0.1 --port 5183 --strictPort > "$RUNNER_TEMP/modulos.log" 2>&1 & p3=$!
+          VITE_FF_MODALIDADES_A89=1 $vite --host 127.0.0.1 --port 5184 --strictPort > "$RUNNER_TEMP/a89.log" 2>&1 & p4=$!
+          VITE_FF_MODALIDADES_A89=1 VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5185 --strictPort > "$RUNNER_TEMP/ambas.log" 2>&1 & p5=$!
+          trap 'kill "$p1" "$p2" "$p3" "$p4" "$p5" 2>/dev/null || true' EXIT
+          base=http://127.0.0.1
+          for port in 5181 5182 5183 5184 5185; do curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "$base:$port/" -o /dev/null; done
+          node scripts/aceptacion-a89/interfaz.mjs "$base:5184" "$base:5181" "$base:5185"
+          VERIFICAR_PDF=1 node scripts/e2e-flujo-completo.mjs "$base:5181"
+          node scripts/e2e-precio-entero.mjs "$base:5181"
+          node scripts/e2e-integracion.mjs "$base:5182"
+          node scripts/e2e-integracion.mjs "$base:5181" --sin-flag
+          node scripts/e2e-numeros.mjs "$base:5182" "$base:5181"
+          node scripts/e2e-modulos.mjs "$base:5183" "$base:5181"
+  cuenta-local:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: prueba-local-efimera
+        ports:
+          - '127.0.0.1:55433:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '55433'
+      PGUSER: postgres
+      PGPASSWORD: prueba-local-efimera
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Guardado, copia y reintento v4 en PostgreSQL 17 desechable
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = "127.0.0.1"
+          test "$(psql -XAt -d postgres -c "select current_setting('server_version_num')::int / 10000")" = 17
+          for esquema in staging todas; do
+            export PGDATABASE="ensayo_a89_${esquema}"
+            createdb "$PGDATABASE"
+            psql -Xq -v ON_ERROR_STOP=1 -f scripts/diseno/stub-supabase.sql
+            archivos=(supabase/migrations/*.sql)
+            if [[ "$esquema" == staging ]]; then archivos=(supabase/migrations/20261118*.sql); fi
+            for archivo in "${archivos[@]}"; do psql -Xq -v ON_ERROR_STOP=1 -f "$archivo"; done
+            psql -Xq -v ON_ERROR_STOP=1 -c "insert into auth.users values ('00000000-0000-4000-8000-00000000000a','ensayo@prueba.invalid')"
+            ./node_modules/.bin/vite-node scripts/aceptacion-a89/cuenta-v4.ts
+          done
+      - name: Regresión SQL de precio entero, carga I-2 e históricos v3
+        run: |
+          python3 -u scripts/diseno/precio-entero/probar-mutaciones.py
+          bash scripts/diseno/i2/ensayar-i2.sh
+          bash scripts/diseno/i2/probar-i2.sh
+          MIGRACIONES=staging bash scripts/diseno/v3/ensayar-v3.sh
+          MIGRACIONES=todas bash scripts/diseno/v3/ensayar-v3.sh
