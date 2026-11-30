@@ -10,6 +10,8 @@ Herramienta web **gratuita** para **transportistas independientes y fletes livia
 
 ## Estado para retomar en otro chat
 
+- **30-11-2026 · Ensayo de campo simulado ([#62](https://github.com/ratatecuala/calculadora-de-costos-log/pull/62)).** En `codex/ensayo-campo-dos-dias`, los cuatro presupuestos previos suman 30 L y el único intervalo de validación registra 24 L (+25 %). [Cronología, libro de compras y reproducción](datos/pruebas-campo/ensayo-dos-dias.md). Codex ejecutó los ocho casos con Node (8/8). La regresión de Vitest usa el contrato de #55 (`89c9139`). Los resultados de cada commit quedan en la [pestaña de comprobaciones](https://github.com/ratatecuala/calculadora-de-costos-log/pull/62/checks). Sigue pendiente la medición física.
+
 - **Pruebas de campo.** [Registro privado de circulación y cinco escenarios ficticios de flete](docs/05-pruebas-y-calibracion.md#primera-prueba-de-campo). Reproducibles con el motor del cotizador desde el notebook.
 
 - **Catálogo C-1.** [Seguimiento de las versiones y sus límites de uso](datos/catalogo-c1/notas.md#seguimiento-de-versiones-desde-el-notebook).
