@@ -270,3 +270,24 @@ Es una **regla permanente** (A-48, ver [AGENTS.md](AGENTS.md) §10):
 ## Reproducción de A-99 en la nube
 
 Esta rama conserva el [diferencial original](scripts/auditoria-a99/diferencial.ts) y el [flujo de regresión](.github/workflows/a99-diferencial.yml) sobre `1a4ea72deb2a621ad0f6069bdbf91c503818b55f`. La aceptación Android requiere dos compilaciones y la misma APK en los seis perfiles del acta. [Instrucciones de la torre](https://github.com/ratatecuala/calculadora-de-costos-log/blob/3409bef8f48ca531a3df7c9472d0d3853e0e699e/docs/36-android-a1.md).
+
+### Resultado de host del 30 de noviembre de 2026
+
+La [ejecución independiente](https://github.com/ratatecuala/calculadora-de-costos-log/actions/runs/46364253877) tomó el código de producto del commit `1a4ea72deb2a621ad0f6069bdbf91c503818b55f`. El flujo y las pruebas adicionales están en una rama separada. Los dos commits de documentación posteriores, hasta `3409bef`, solo cambian la guía Android.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Zod 3.23.8 y 4.6.7 con Node 22.23.5 | Mismos 12.546 casos en igual orden. Las 1.476 salidas aceptadas coinciden byte a byte. Las dos versiones rechazan los otros 11.070. En 99 rechazos, Zod 4 devuelve un subconjunto estricto de las rutas. |
+| Mensaje del editor | Ante un largo infinito, ambas versiones marcan el campo Largo. Zod 3 indica «Usa centímetros enteros» y Zod 4 «La medida debe ser un número». Ante 1,5 cm y 2.001 cm se mantienen los mensajes. En Chromium se comprobó el error de centímetros enteros con la fila abierta y la indicación «Revisar» con la fila cerrada. |
+| Cobertura del corpus | Las semillas de ayudantes cubren dos ejemplos de pago por hora. Para snapshots y respaldos el diferencial comprueba el resultado de la operación, sin detalle de rutas de rechazo. Los tres inventarios originales llevan un modo y un resumen inválidos. El control adicional con los demás campos válidos acepta 200 líneas y rechaza 201 específicamente por el límite. |
+| Regresión | 1.010 unitarias, 1.612 comprobaciones comerciales con PDF, 147 de medición y 5 de alta. PostgreSQL 17 desechable aprobó guardado, copia, reintentos, precio entero, históricos y 27 fixtures compartidas con Zod. |
+| Fórmulas y sellos | Coincidieron los 23 escenarios económicos. H1–H3 conservaron sus huellas al reabrirse, con cero escrituras. El control rechazó una huella alterada. Se comprobaron 30 archivos de #65, 35 de #57 y las dos excepciones. Se rechazaron cambios adicionales en las excepciones y una fórmula, así como cada base ausente o vacía. |
+| Dependencias | Auditorías npm completa y de producción con cero avisos. De las 184 coordenadas Maven resueltas, OSV devolvió 49 coincidencias en las 129 de herramientas de compilación y cero en las 55 de ejecución Android. El análisis corresponde a las versiones y al inventario consultados en esa ejecución. |
+
+| Archivo verificado | SHA-256 |
+| --- | --- |
+| Script original | `546d96ecee9375d7a87c32bbecf1ed0d6a2aadb28031f2baa6eae78c08602ab3` |
+| Salida Zod 3 | `8dafc67a46c0caeb73ebeeaf965bbfbd2a2d95a156fb3f0a742999771c7d1cbd` |
+| Salida Zod 4 | `9a8f151a6bb282c1a324c1f92b922bd1a11216bf6876b35b965532f5a4a4b63c` |
+
+El [script Windows fijado al candidato](https://github.com/ratatecuala/calculadora-de-costos-log/blob/5452cace9f92a2e13ba79112891e35cec776fd64/scripts/android-a1/preparar-torre.ps1) pasó el [control alojado de Windows](https://github.com/ratatecuala/calculadora-de-costos-log/actions/runs/46363133931). Para aceptar A1 quedan las dos compilaciones limpias, la verificación de la APK, su certificado y las pruebas de la misma APK en E33, E34, E35, E36, L33 y el Galaxy S24 FE. La ejecución local requiere autorización del propietario. [Acta vigente](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7267220023).
