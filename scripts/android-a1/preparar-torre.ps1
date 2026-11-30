@@ -3,7 +3,7 @@
 param([switch]$AutorizarTorre, [string]$NombreTorreAutorizado, [string]$CandidatoAutorizado)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$base = 'b73e0aa93f73563aca45550e727808ee835ad2ab'
+$base = '1a4ea72deb2a621ad0f6069bdbf91c503818b55f'
 function Assert-Torre([string]$Nombre, [string]$NombreWindows, [string[]]$Procesadores, [string[]]$Graficas, [double]$RamGiB) {
     if (!$Nombre -or $Nombre -eq 'NOTEBOOKTOMAS' -or $Nombre -ne $NombreWindows -or $RamGiB -le 0 -or
         $Procesadores.Count -ne 1 -or $Procesadores[0] -notmatch '^AMD Ryzen 5 5500(?: 6-Core Processor)?$' -or
