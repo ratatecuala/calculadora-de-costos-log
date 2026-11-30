@@ -28,7 +28,7 @@ export async function guardarArchivoNativo(nombre: string, contenido: string): P
     uri = (await Filesystem.writeFile({ path: ruta, data: contenido, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true })).uri;
     destino = `Documentos/${ruta}`;
   } catch {
-    uri = (await Filesystem.writeFile({ path: nombre, data: contenido, directory: Directory.Cache, encoding: Encoding.UTF8 })).uri;
+    uri = (await Filesystem.writeFile({ path: `exportacion/${nombre}`, data: contenido, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true })).uri;
     destino = '';
   }
   try {
