@@ -677,3 +677,13 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | A-97b | **APROBADA.** minSdk 33 (Android 13); emuladores API 33–36 y uno de bajos recursos; Samsung Galaxy S24 FE como físico principal | Presupuesto $0, sin comprar teléfonos. Se mantienen los demás requisitos de seguridad, conservación y regresión |
 
 **Estado (30-11):** implementación en el [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67), borrador, rama `claude/android-a1`. Detalle en [36](36-android-a1.md). La APK la compila el propietario en su PC (D-AND-3), porque el entorno en la nube no alcanza el SDK de Android.
+
+## Autorización del 30-11-2026 (hora de Chile): VERSION_MOTOR y seguridad de A1 (A-98)
+
+01:59 hora de Chile, en el proyecto ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7269266087)):
+
+> Autorizo la corrección exclusiva de los metadatos VERSION_MOTOR en la rama A1, sin modificar las ramas originales de #57 y #65, las fórmulas ni los sellos históricos. Revisa la auditoría de GPT: https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7269248255 Además: * Restringir las carpetas que Android permite compartir. * Evaluar la actualización segura de Zod en una rama aislada. * Resolver los pendientes de seguridad. * Coordinar con Codex la validación independiente. Trabajar exclusivamente en la nube. No implementar todavía Modo Ruta.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-98 | **APROBADA.** VERSION_MOTOR con la identidad real del motor solo en la rama A1; FileProvider acotado; Zod y seguridad evaluados en rama aislada; validación independiente de Codex | Sin tocar las ramas de #57/#65, fórmulas ni sellos; solo en la nube; sin Modo Ruta, merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `2514000` y `52a01f6`; evaluación en el [PR #68](https://github.com/ratatecuala/calculadora-de-costos-log/pull/68), pendiente de decisión para integrarla |
