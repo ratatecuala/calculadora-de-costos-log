@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
+          ref: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -42,6 +42,37 @@ jobs:
           const original=execFileSync('git',['show','751b7184fcc7b1690514963ca3ff4d79a4cb3e6c:'+path],{encoding:'utf8'});
           if (hash!=='24bcfed637c2d43e8c8dcb19f37b8fd776c6871e50a1c8a00fcb05b71646407f' || original.replace('5743dc911be5b04764a5686b706924fd706870f9f991584c1e6f501688f24677', hash)!==readFileSync(path,'utf8')) throw Error('Los bytes no representan la excepción única A-98');
           console.log('Delta único A-98 comprobado por el host independiente');
+          JS
+          node --input-type=module <<'JS'
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync} from 'node:fs';
+          const base='b73e0aa93f73563aca45550e727808ee835ad2ab';
+          const esperados=['docs/36-android-a1.md','package-lock.json','package.json','scripts/android-a1/verificar-bases.mjs','src/medicion/repositorio.ts','src/shared/cargo.ts','src/shared/resources.ts','tests/modulos.estado.test.ts','vite.config.ts'].sort();
+          const cambiados=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').filter(Boolean).sort();
+          if(JSON.stringify(cambiados)!==JSON.stringify(esperados)) throw Error('Alcance A-99 inesperado: '+JSON.stringify(cambiados));
+          function exacto(path,cambios){
+            let esperado=execFileSync('git',['show',base+':'+path],{encoding:'utf8'}).replace(/\r\n/g,'\n');
+            for(const [antes,despues] of cambios){
+              if(esperado.split(antes).length!==2) throw Error(path+': patrón original ambiguo o ausente');
+              esperado=esperado.replace(antes,despues);
+            }
+            if(esperado!==readFileSync(path,'utf8').replace(/\r\n/g,'\n')) throw Error(path+': contiene cambios fuera de A-99');
+          }
+          exacto('src/medicion/repositorio.ts',[
+            ['datos: z.record(z.unknown()),','datos: z.record(z.string(), z.unknown()),'],
+            ['procedencia: z.record(procedenciaSchema),','procedencia: z.record(z.string(), procedenciaSchema),'],
+          ]);
+          exacto('src/shared/cargo.ts',[
+            [".number({ invalid_type_error: 'La medida debe ser un número' })",".number({ error: 'La medida debe ser un número' })"],
+            [".number({ invalid_type_error: 'Indica la cantidad' })",".number({ error: 'Indica la cantidad' })"],
+          ]);
+          exacto('src/shared/resources.ts',[[".number({ invalid_type_error: 'El monto debe ser un número' })",".number({ error: 'El monto debe ser un número' })"]]);
+          exacto('tests/modulos.estado.test.ts',[['cargoItemSchema.innerType().shape','cargoItemSchema.shape']]);
+          exacto('vite.config.ts',[['/// <reference types="vitest" />','/// <reference types="vitest/config" />']]);
+          const p=JSON.parse(readFileSync('package.json','utf8'));
+          const versiones={zod:'4.6.7',vite:'6.4.6',vitest:'4.1.12','vite-node':'3.2.4','@vitejs/plugin-react':'4.7.0'};
+          for(const [nombre,version] of Object.entries(versiones)) if((p.dependencies?.[nombre]??p.devDependencies?.[nombre])!==version) throw Error(nombre+' no está fijado en '+version);
+          console.log('Alcance y adaptaciones A-99 comprobados fuera del verificador candidato');
           JS
       - name: Flujos reales de medición en Chromium móvil y escritorio
         if: ${{ !cancelled() }}
@@ -107,7 +138,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
+          ref: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -178,7 +209,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
+          ref: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -214,7 +245,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
+          ref: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -298,7 +329,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
+          ref: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
