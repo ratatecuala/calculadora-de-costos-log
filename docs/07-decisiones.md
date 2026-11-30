@@ -609,3 +609,5 @@ Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-c
 | ID | Decisión | Alcance |
 |---|---|---|
 | A-94 | Desactivar **temporalmente** la autenticación del Worker `medicion-privada` | Misma URL; no eliminar registros; conservar el código de autenticación para reactivarlo; costo $0; permitir la actualización automática del service worker; no modificar Supabase ni la calculadora comercial; documentar en GitHub; verificar el acceso directo sin usuario ni contraseña. Se implementa con la variable `MEDICION_ACCESO_ABIERTO="1"`; al borrarla vuelve la contraseña |
+
+**A-94, ejecución (29-11-2026, 21:45 hora de Chile):** versión 5 del Worker con `MEDICION_ACCESO_ABIERTO="1"` y el secreto conservado. Acceso sin credenciales verificado (e2e 145/0) y actualización automática del service worker probada con datos. Detalles en docs/34 §4.4 (rama de #57).
