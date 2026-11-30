@@ -46,7 +46,7 @@
 | Componentes | `AppButton`, `HoldToConfirmButton`, `CostTag`/`CostValue`, `StatusBadge`, `Chip`, `AppSwitch`, `AppTextField`, `InlineBanner`, `ListRow`/`ActionTile`, `TopBar`/`BottomNav` (Inicio, Viajes, Cotizar, Ajustes), `DriveStatusPill` |
 | Modo conducción | Se activa sobre 10 km/h; una sola acción visible; iniciar y terminar con mantener presionado, solo bajo 3 km/h durante 5 s; sin formularios, teclado ni hojas en movimiento; texto de 17 sp o más y cifra de 96 sp; los avisos solo informan |
 | Ciclo del viaje | Inicio explícito con el vehículo detenido; cierre explícito («¿Terminaste el viaje?»: terminar, «Es solo una parada» o cancelar); cierre automático a los 10 min detenido |
-| Tres costos | **Estimado** (ruta planeada + rendimiento de referencia o aprendido), **Recalculado** (km reales del GPS, taco, desvíos) y **Comprobado** (foto del tablero y/o boleta). Solo el comprobado alimenta el historial y el rendimiento real; cada salto se explica en una línea |
+| Tres costos (según el diseño; ver D-MR-4 y [38 §5](38-contrato-modo-ruta.md)) | **Estimado** (ruta planeada + rendimiento de referencia o aprendido), **Recalculado** (km reales del GPS, taco, desvíos) y **Comprobado** (foto del tablero y/o boleta). Solo el comprobado alimenta el historial y el rendimiento real; cada salto se explica en una línea |
 | Pantallas | 23: 12 de la ronda 2 (Inicio, Primer viaje, Sin GPS, Viaje en curso, Sin conexión, Cierre de viaje, Lectura de tablero, Lectura de boleta, Error al leer foto, Historial simple, Estimado vs real, Cotización) y 11 de la ronda 3 (Permisos, Permiso denegado, Registro de vehículo, Inicio explícito, GPS interrumpido, Cierre explícito, Viaje cancelado, Estimado/recalculado/comprobado, Combustible simple, Cotización simple, Error general) |
 | Errores | Siete situaciones; todo error dice qué pasó, qué quedó guardado y cómo seguir; ninguno bloquea el viaje. Incluye códigos de soporte (ejemplo E-204). La app solo dirá «quedó guardado» cuando haya confirmado la escritura (§5.2) |
 | Pendientes del propio diseño | Nombre comercial; regla de que sin foto no hay «Comprobado»; umbrales del modo conducción; cierre a los 10 min; fuente de precios de combustible y peajes; validar el desgaste por km ($60 en los ejemplos) y la depreciación |
@@ -137,7 +137,7 @@ Todas quedaron resueltas con las decisiones D-MR aprobadas el 30-11-2026 (A-101,
 | Puerto `LectorTexto` y cámara | ML Kit en el teléfono para el odómetro; boleta por OCR y, si se confirma, PDF417 | MR4 |
 | Estados del costo y explicaciones | Función pura que compara estados y produce la frase del cambio («+$600 · 4 km de desvío»), con procedencia por partida | MR5 |
 | Análisis económico | Indicadores derivados, comparador de escenarios equivalentes y simulación (§5.9) | MR5, MR7, MR8 |
-| Rendimiento sugerido | Solo si se aprueba D-MR-5; confirmado por el usuario y separado de la validación | MR5 |
+| Rendimiento sugerido | Según D-MR-5 (aprobada): sugerido, confirmado por el usuario, versionado y separado de la validación | MR5 |
 | Catálogo de vehículos | Búsqueda, mejor coincidencia y versiones como chips, con datos de C-1 aprobados | MR6 |
 | Clientes recientes | Lista local de clientes del transportista para cotizar en tres pasos | MR7 |
 | Códigos de error | Catálogo de códigos (E-xxx) sin datos personales | MR1 (contrato) y MR7 (envío) |
@@ -187,8 +187,8 @@ Todas quedaron resueltas con las decisiones D-MR aprobadas el 30-11-2026 (A-101,
 ### 5.1 GPS
 
 - **Modelo (de 35 §8):** servicio en primer plano de tipo `location`, iniciado por una acción visible del usuario (mantener «Iniciar»), con notificación fija y persistencia nativa de la traza, independiente del WebView.
-- **Lo que pide el diseño además:** detección automática de partida y detención, modo conducción por velocidad, cierre automático y medición con la pantalla apagada desde el inicio. Requiere decidir D-MR-2 y D-MR-3.
-- **Alternativa recomendada:** el viaje parte con mantener «Iniciar» y el permiso «mientras se usa». Una vez iniciado, el servicio sigue con la pantalla apagada. Modo conducción y cierre se activan **dentro** de un viaje iniciado, nunca fuera de él. El permiso «todo el tiempo» y la actividad física quedan para una etapa posterior, si se demuestra necesario y se cumple la política de Play.
+- **Lo que pide el diseño además:** detección automática de partida y detención, modo conducción por velocidad, cierre automático y medición con la pantalla apagada desde el inicio. Resuelto por D-MR-2 y D-MR-3 (A-101).
+- **Decisión aprobada (D-MR-2 y D-MR-3):** el viaje parte con mantener «Iniciar» y el permiso «mientras se usa». Una vez iniciado, el servicio sigue con la pantalla apagada. El modo conducción y la pregunta de cierre existen **solo dentro** de un viaje iniciado; terminar siempre lo decide el usuario. El permiso «todo el tiempo» y la actividad física quedan para una etapa posterior, si se demuestra necesario y se cumple la política de Play.
 - **Recalculado:** km por suma de tramos con filtro de precisión y saltos (35 §8.3); tiempos en movimiento y detenido. Un tramo sin señal y sin otra evidencia es **desconocido**: no se inventa su distancia. Solo se completa con una fuente explícita (odómetro confirmado al cerrar o la ruta prevista, rotulada como estimada) y conserva esa procedencia.
 - **Velocidad para el modo conducción:** de la ubicación (`speed`) con suavizado, exigiendo precisión suficiente e **histéresis** (umbrales distintos para entrar y salir). Los valores 10 km/h y 3 km/h durante 5 s son **hipótesis de experiencia**, no económicas, sujetas a prueba (D-MR-3). Con velocidad desconocida (sin GPS o precisión mala), la app **no** cierra ni cancela nada y supone que el vehículo puede estar en movimiento.
 - **Sin GPS:** flujo manual. Para iniciar o terminar, el usuario confirma que está detenido; en marcha no se muestran formularios.
@@ -224,7 +224,7 @@ Se separan **cuatro ejes de estado independientes**, para que un cambio en uno n
 ```
 
 - **«Es solo una parada» vuelve a «En curso»**; nunca finaliza ni cancela el viaje.
-- **Sin cierre automático ni cancelación automática** (recomendación vigente para D-MR-3). Si el usuario no responde, el viaje sigue en «Por cerrar» y la notificación lo recuerda. Cualquier automatismo futuro queda marcado como «sin confirmar» y requiere revisión.
+- **Sin cierre automático ni cancelación automática** (D-MR-3, aprobada). Si el usuario no responde, el viaje sigue en «Por cerrar» y la notificación lo recuerda. Cualquier automatismo futuro queda marcado como «sin confirmar» y requiere revisión.
 - Cada transición queda como un registro de **solo agregar** con hora del reloj del teléfono y hora monotónica, origen y procedencia. Cancelar no borra: anula con motivo (`anulado`, `motivoAnulacion`, ya existentes en #57).
 - «Deshacer · 10 s» revierte la anulación con un registro nuevo. «Recuperar» queda disponible al menos 30 días; **no hay purga automática** sin una decisión aparte de retención.
 - **«Quedó guardado»** solo se muestra después de confirmar la escritura en el almacenamiento. Si la escritura falla, la pantalla lo dice.
@@ -275,7 +275,7 @@ Se separan **cuatro ejes de estado independientes**, para que un cambio en uno n
 ### 5.8 Cotizaciones
 
 - **Cotización simple:** tres pasos (viaje, cliente reciente, margen) que reutilizan `clientQuote.ts` y el motor. El viaje puede venir de un viaje registrado («Cotizar uno así»).
-- **Margen:** según A-50 (P = C/(1−m), sobre el precio de venta) salvo que decidas otra cosa (D-MR-7). Con C = $37.000 y m = 25 %, P = 37.000 / 0,75 = $49.333,33… **antes de redondear**. Después se aplica la regla vigente de precio sugerido y precio final entero (A-81), sin fijar $49.333 como mínimo que garantice el 25 %. Se conservan los presets actuales (10, 15 y 20 %) hasta decidir los del diseño (15, 25 y 35 %).
+- **Margen:** según A-50 (P = C/(1−m), sobre el precio de venta), confirmado por D-MR-7. Con C = $37.000 y m = 25 %, P = 37.000 / 0,75 = $49.333,33… **antes de redondear**. Después se aplica la regla vigente de precio sugerido y precio final entero (A-81), sin fijar $49.333 como mínimo que garantice el 25 %. Se conservan los presets actuales (10, 15 y 20 %) hasta decidir los del diseño (15, 25 y 35 %).
 - **IVA:** A-51 manda hasta la regla verificada (D-MR-6): «Precio total» y la leyenda «Esta cotización no es factura ni boleta.» en pantalla, PDF y WhatsApp. Se retoman la investigación de #16 y la decisión pendiente del selector (D-7), sin activar IVA todavía.
 - **Envío:** WhatsApp con el enlace `wa.me` existente o la hoja de Compartir de Android; PDF guardado con Filesystem. Si el envío falla, la cotización queda guardada y se ofrece reintentar o compartir de otra forma (pantalla «Error general»).
 - **Numeración:** local en el teléfono y **segregada** de la numeración de la nube hasta A6; correlativa en Supabase (A-47) cuando haya cuenta. Definir el puente de anónimos y la custodia de los diferidos (35 §19.2).
@@ -428,7 +428,7 @@ Además siguen pendientes, fuera de este plan: el **nombre comercial** (y reempl
 | Mantener presionado es difícil con guantes o vibración del vehículo | Área grande (72–80), tolerancia de movimiento del dedo, alternativa accesible |
 | Fabricantes que cierran el servicio de GPS | Ya identificado en 35 §13; guía de batería, odómetro como respaldo |
 | OCR poco fiable en tableros LCD o de segmentos | Solo propone; recorte y validación; escribir a mano siempre disponible |
-| El usuario cree que «Comprobado» es una auditoría | Texto que explica de dónde salió cada número (D-MR-4) |
+| El usuario confunde evidencia de una partida con una auditoría del viaje | Sin etiqueta global; cada partida explica de dónde salió su número (D-MR-4) |
 | Dependencias nuevas (haptics, status-bar, GPS, ML Kit) sin mantenimiento | Versiones exactas, licencias MIT, complemento propio como salida |
 | Divergencia visual entre Android (Modo Ruta) y web (v4) | Mismo núcleo y contratos; la diferencia es solo visual (D-AND-7) |
 | Expectativa de datos automáticos (ruta, TAG, combustible) sin fuentes | Mostrar procedencia y «sin calcular»; nunca cero ni inventado |

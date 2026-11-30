@@ -1,6 +1,8 @@
-# 38 · Contrato documental de Modo Ruta: ejes de estado, transiciones y estados económicos
+# 38 · Contratos técnicos de Modo Ruta: estados del viaje, estados económicos y capa de análisis
 
-**Estado: PROPUESTO, para revisión independiente de Codex después de su frente de A1.** Es solo documentación: no autoriza programar, cambiar formatos históricos, A-89 ni A1. Lo pidió la [auditoría de GPT sobre `504c9b8`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7272366041), dentro de A-100 y A-101 ([37](37-plan-modo-ruta.md)).
+**Estado: versión 1.0, definitiva para la validación de Codex (30-11-2026).** Es solo documentación y no autoriza programar, cambiar formatos históricos, A-89 ni A1. La pidió el propietario el 30-11-2026, 05:02 hora de Chile («prepara los contratos técnicos definitivos de Modo Ruta, incluyendo la capa de análisis económico, para posterior validación de Codex»; [registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7272446661)). También responde a la [auditoría de GPT sobre `504c9b8`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7272366041). Se enmarca en A-100 y A-101 ([37](37-plan-modo-ruta.md)).
+
+Pasa a **ACORDADO TÉCNICAMENTE** cuando Codex lo valide (§10) y a **APROBADO** con la decisión del propietario. Hasta entonces, cualquier cambio sube la versión (1.1, 1.2…) y se anota en §11.
 
 **Autor:** Claude Code. **Revisión pendiente:** Codex (contrato y matriz) y GPT (auditoría).
 
@@ -171,3 +173,136 @@ Notación: «guarda» es la condición previa; «efecto» lo que registra el eve
 4. Los casos dorados necesarios para MR5 y MR7.
 
 Hasta esa revisión, MR0 tiene decisiones y documentación cerradas, **sin cierre técnico**.
+
+---
+
+## 8. Esquemas de datos (documentales)
+
+Tipos en TypeScript **solo como especificación**; no existen en el código. Los nombres se ajustan con Codex.
+
+```ts
+// Registro adicional y versionado; no reemplaza a Viaje de #57.
+type EjeViaje = 'planificado' | 'en_curso' | 'en_parada' | 'por_cerrar' | 'cerrado' | 'cancelado';
+type EjeConduccion = 'detenido' | 'en_movimiento' | 'desconocido';
+type EjeConectividad = 'con_red' | 'sin_red';
+
+interface EventoViaje {
+  formato: 1;                       // versión del registro de eventos
+  id: string;                       // UUID generado en el teléfono (idempotencia)
+  viajeId: string;                  // id del Viaje de #57 (o del borrador si planificado)
+  tipo: 'inicio' | 'pregunta_cierre' | 'parada' | 'reanuda' | 'fin'
+      | 'anulacion' | 'reversion' | 'evidencia' | 'correccion' | 'interrupcion_captura';
+  origen: 'usuario' | 'app' | 'sensor';   // 'sensor' nunca en inicio, fin, anulacion ni reversion
+  reloj: string;                    // ISO con desfase
+  zona: string | null;              // IANA
+  monotonicoMs: number | null;      // reloj monotónico de la sesión; null si no hay
+  conduccion: EjeConduccion;        // valor en el momento del evento
+  confirmacionDetenido: boolean;    // true si el usuario confirmó estar detenido sin GPS
+  motivo: string | null;            // anulacion o correccion
+  reemplazaA: string | null;        // correccion
+  datos: Record<string, unknown> | null; // evidencia: referencia a la lectura o documento
+}
+
+type ProyeccionViaje57 = 'en curso' | 'cerrado' | 'anulado';   // §1.3
+
+interface PartidaCosto {
+  item: 'combustible' | 'peajes' | 'ayudantes' | 'otros' | 'desgaste' | 'gastosFijos' | 'remuneracion'; // ItemId del motor
+  valor: number | null;             // null = faltante
+  procedencia: Procedencia;         // src/shared/procedencia.ts (clase + tipo de fuente)
+}
+
+interface EtapaCosto {
+  etapa: 'estimado' | 'recalculado' | 'con_evidencia';
+  versionMotor: { etiqueta: string; sha256: string };
+  partidas: PartidaCosto[];
+  total: number | null;             // null si alguna partida obligatoria falta
+  completo: boolean;
+}
+
+interface CambioEntreEtapas {        // la frase «+$600 · 4 km de desvío»
+  desde: EtapaCosto['etapa'];
+  hacia: EtapaCosto['etapa'];
+  atribuciones: { item: PartidaCosto['item']; delta: number | null; causa: string }[];
+  // invariante: suma de delta (sin null) = total(hacia) − total(desde) cuando ambos existen
+}
+
+interface SugerenciaRendimiento {
+  formato: 1;
+  id: string;
+  vehiculoId: string;
+  kmL: number;
+  intervalos: string[];             // ids de los intervalos válidos usados (A-91)
+  muestra: 'calibracion';           // nunca 'validacion'
+  estado: 'sugerida' | 'confirmada' | 'descartada';
+  creadaEl: string;
+  confirmadaEl: string | null;
+}
+
+interface Escenario {                // capa de análisis; registro separado y versionado
+  formato: 1;
+  id: string;
+  clase: 'simulado';
+  base: string | null;              // id del escenario o viaje base
+  equivalencia: { origen: string; destino: string; alcance: string; carga: string;
+                  idaRetorno: string; modalidad: string; precio: number | null };
+  entradas: Record<string, unknown>;
+  resultado: EtapaCosto;
+  valorTiempoClpHora: number | null; // solo componente incremental
+}
+
+interface Indicador {
+  nombre: 'costo_km' | 'costo_hora' | 'costo_unidad' | 'beneficio_hora' | 'beneficio_km';
+  unidad: string | null;            // kg, caja, pallet, entrega…
+  valor: number | null;
+  estado: 'ok' | 'parcial' | 'no_disponible';
+  significado: string;              // texto según la modalidad A-89
+}
+```
+
+---
+
+## 9. Invariantes
+
+| ID | Invariante |
+|---|---|
+| I-1 | Ningún evento con `origen: 'sensor'` cambia el eje viaje |
+| I-2 | Inicio y fin exigen conducción `detenido` o `confirmacionDetenido = true` |
+| I-3 | «Es solo una parada» nunca produce `cerrado` ni `cancelado` |
+| I-4 | No existe transición a `cerrado` o `cancelado` sin un evento del usuario |
+| I-5 | Repetir un evento con el mismo `id` no cambia el estado ni duplica registros |
+| I-6 | Las duraciones salen del reloj monotónico; nunca son negativas |
+| I-7 | Un tramo sin evidencia no aporta km (`null`), nunca 0 ni un valor inventado |
+| I-8 | Una lectura de foto confirmada conserva la clase `declarado`; nunca `comprobado` |
+| I-9 | Abrir o recalcular un histórico produce cero escrituras |
+| I-10 | La proyección a #57 respeta exactamente `en curso`/`cerrado`/`anulado`; los respaldos v1/v2 y los sellos no cambian |
+| I-11 | La suma de atribuciones de un cambio es exactamente la diferencia de totales cuando ambos existen |
+| I-12 | Un `Escenario` nunca se lee como viaje ni entra a una `SugerenciaRendimiento` |
+| I-13 | La valoración del tiempo nunca se suma a remuneración, ayudantes, gastos fijos ni horas ya imputadas |
+| I-14 | Un indicador con denominador nulo, cero o negativo es `no_disponible` |
+| I-15 | Una `SugerenciaRendimiento` solo usa muestras de calibración y solo cambia la referencia si está `confirmada` |
+| I-16 | La conectividad nunca cambia el viaje ni la procedencia |
+
+---
+
+## 10. Matriz de validación para Codex
+
+| Bloque | Qué validar | Evidencia esperada |
+|---|---|---|
+| V-1 Estados | §2, §3, I-1 a I-6, I-16 | Pruebas de propiedades sobre la máquina de estados (todas las secuencias hasta una longitud dada), más transiciones inválidas |
+| V-2 Casos límite | §4 completo | Un caso de prueba por fila, con datos ficticios |
+| V-3 Compatibilidad | §1.3, I-10 | Proyección sobre los respaldos v1/v2 y fixtures de #57 (incluido `antes-de-a92.json`), sin cambios byte a byte |
+| V-4 Procedencia | §2.4, I-7, I-8 | Tipos de fuente acordados y su encaje en `src/shared/campo` |
+| V-5 Costos | §5, I-9, I-11, I-15 | Casos dorados de las tres etapas con el motor y A-89 inalterados; H1–H3 sin escrituras |
+| V-6 Análisis | §6, I-12 a I-14 | Casos de §6, incluidos el umbral de $4.500/h, el empate y el no doble conteo |
+| V-7 Esquemas | §8 | Revisión de nombres y tipos; propuesta de validación (Zod) sin implementarla |
+
+El resultado de Codex se registra en el PR #69 y, si hay cambios, se publica una versión 1.1 de este documento.
+
+---
+
+## 11. Historial de versiones
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 0.1 | 30-11-2026 | Primer borrador (`f770883`): ejes, T1–T12, casos límite, estados económicos y capa de análisis |
+| 1.0 | 30-11-2026 | Definitiva para validación: esquemas documentales (§8), invariantes (§9), matriz V-1 a V-7 (§10) y TRIP alineado con #57 |
