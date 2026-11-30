@@ -1,6 +1,6 @@
 # 37 · Plan técnico de Modo Ruta (MVP Android)
 
-**Estado: decisiones D-MR-1 a D-MR-14 APROBADAS (A-101, 30-11-2026); MR0 cerrada en lo documental; etapas MR1–MR9 PROPUESTAS.** Este documento no autoriza implementar nada. Lo encargó el propietario con **A-100** (30-11-2026, 03:56 hora de Chile; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271205269), [07](07-decisiones.md)). Es para la auditoría de GPT.
+**Estado: decisiones D-MR-1 a D-MR-14 APROBADAS (A-101, 30-11-2026). MR0: decisiones y documentación cerradas; la revisión independiente de los contratos ([38](38-contrato-modo-ruta.md)) y la matriz de aceptación de Codex siguen pendientes, así que **no** hay cierre técnico. Etapas MR1–MR9 PROPUESTAS.** Este documento no autoriza implementar nada. Lo encargó el propietario con **A-100** (30-11-2026, 03:56 hora de Chile; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271205269), [07](07-decisiones.md)). Es para la auditoría de GPT.
 
 **Alcance de A-100:** solo planificación documental, con React, TypeScript y Capacitor. **No** se modifica código funcional, **no** se interviene A1 (#67), **no** se instalan herramientas, **no** se despliega y **no** hay gastos.
 
@@ -25,7 +25,7 @@
 1. **El diseño se puede construir con lo que ya tenemos.** Se reutilizan el motor de costos, el motor A-89 de #65, la lógica de la herramienta de medición (#57), el contrato de procedencia, los respaldos, la recodificación de fotos, el cotizador con PDF y WhatsApp y el armazón Android de A1. Lo nuevo es la capa visual Modo Ruta, el ciclo del viaje, el GPS nativo, la lectura de fotos y la integración de los datos asistidos.
 2. **Los componentes del diseño se traducen a React.** Están nombrados para Jetpack Compose, pero A-100 mantiene React, TypeScript y Capacitor. Cada componente pasa a un componente React con estilos propios basados en los tokens del diseño, **sin** agregar una librería de interfaz (§4).
 3. **Hay diez etapas, MR0 a MR9, que encajan en las etapas A2 a A8 de [35](35-arquitectura-android.md).** Cada una tiene su puerta de aprobación (§6). La primera, MR0, es solo de decisiones y contratos. MR1 a MR7 forman un **candidato funcional privado** con datos manuales; el **MVP comercial** necesita además datos asistidos y cinco puertas de validación, seguridad, piloto y distribución (§6.0).
-4. **Hay 14 decisiones pendientes tuyas (D-MR-1 a D-MR-14, §8).** Varias contradicen algo aprobado y deben resolverse antes de programar:
+4. **Las 14 decisiones D-MR-1 a D-MR-14 están aprobadas (A-101, §8).** Resolvieron las tensiones del diseño con lo aprobado, entre ellas:
    - el tema oscuro frente a la dirección visual v4;
    - el permiso de ubicación «todo el tiempo» frente a la regla de no pedirlo (§20.4 de 35);
    - la etiqueta «Comprobado» frente a D-AND-5;
@@ -76,7 +76,7 @@ Las cifras del lienzo (Maipú → Rancagua en una Hilux 2021, $36.300 / $36.900 
 
 ### 2.2 Contradicciones o tensiones con lo aprobado
 
-Ninguna se resuelve en este plan: cada una es una decisión tuya (§8).
+Todas quedaron resueltas con las decisiones D-MR aprobadas el 30-11-2026 (A-101, §8). La tabla conserva el contraste original como antecedente.
 
 | # | Diseño | Lo aprobado o vigente | Decisión |
 |---|---|---|---|
@@ -131,7 +131,7 @@ Ninguna se resuelve en este plan: cada una es una decisión tuya (§8).
 |---|---|---|
 | Sistema de diseño Modo Ruta | Tokens como variables CSS, fuentes empaquetadas, 11 componentes React, íconos SVG locales | MR1 |
 | Armazón de navegación | `TopBar`, `BottomNav` de cuatro pestañas, rutas internas, botón Atrás y márgenes de sistema | MR1 |
-| Máquina de estados del viaje | Planificado → listo → en curso → detenido → cerrando → cerrado o cancelado; parada; sin GPS; cierre automático | MR2 |
+| Máquina de estados del viaje | Cuatro ejes separados (viaje, conducción, conectividad y procedencia); parada que vuelve a «En curso»; flujo manual sin GPS; sin cierre ni cancelación automáticos (D-MR-3); contrato en [38](38-contrato-modo-ruta.md) | MR2 |
 | Puerto `Viaje`/`Ubicacion` y servicio nativo | Servicio en primer plano de tipo `location`, persistencia nativa de la traza, velocidad, interrupciones | MR3 |
 | Modo conducción | Pantalla de una acción, `HoldToConfirmButton` condicionado a la velocidad y `DriveStatusPill` | MR3 |
 | Puerto `LectorTexto` y cámara | ML Kit en el teléfono para el odómetro; boleta por OCR y, si se confirma, PDF417 | MR4 |
@@ -162,7 +162,7 @@ Ninguna se resuelve en este plan: cada una es una decisión tuya (§8).
 |---|---|---|
 | `AppButton` (Primary, Secondary, Text, Danger; normal, presionado, desactivado, cargando) | `<AppButton variant tamaño="normal|conduccion" cargando>` sobre `<button>` | 60 px; 72 px en conducción |
 | `HoldToConfirmButton` | `<HoldToConfirm duracionMs={1500} habilitado motivoBloqueo>` con eventos de puntero, barra por `transform` y cancelación al soltar | Vibración corta con `@capacitor/haptics` (dependencia nueva, MIT) o `navigator.vibrate`; accesible con teclado y lector de pantalla |
-| `CostTag` + `CostValue` | `<CostValue estado="estimado|recalculado|comprobado" monto>`; el estado viene de la procedencia, nunca del componente | Nunca ámbar |
+| `CostTag` + `CostValue` | `<CostValue etapa="estimado|recalculado" monto partidas>`; cada partida muestra su propia procedencia (declarado, GPS, foto confirmada, documento, referencia, faltante). **No** existe un estado «comprobado» global (D-MR-4); el color verde solo marca partidas con evidencia documental confirmada | Nunca ámbar |
 | `StatusBadge` | `<StatusBadge tipo>` | Pill de 26 px |
 | `Chip` | `<Chip seleccionado>` con `aria-pressed` | 40–44 px |
 | `AppSwitch` | `<AppSwitch>` sobre `input type="checkbox" role="switch"` | 52 × 32 |
@@ -267,7 +267,7 @@ Se separan **cuatro ejes de estado independientes**, para que un cambio en uno n
 
 ### 5.7 Funcionamiento sin conexión
 
-- Todas las pantallas abren y guardan en modo avión: archivos dentro del APK, datos en el teléfono, OCR en el teléfono. **Envíos y consultas externas** (WhatsApp, Compartir, precio de referencia, rutas) necesitan conexión: sin red se guardan y quedan preparados, y la pantalla lo dice.
+- Todas las pantallas abren y guardan en modo avión: archivos dentro del APK, datos en el teléfono, OCR en el teléfono. **Guardar o compartir un archivo local** (PDF o respaldo a Descargas, o a una app del teléfono mediante la hoja de Compartir) puede hacerse sin red. **Los envíos externos y las consultas** (WhatsApp, correo, precio de referencia, rutas) necesitan conexión: sin red se guardan y quedan preparados, y la pantalla lo dice. Que una app reciba el archivo no significa que se haya enviado.
 - **Base durable:** SQLite nativo detrás de `Almacen` (etapa A3) antes de usar datos reales; traza GPS en persistencia nativa.
 - **«Por subir»:** sin cuentas no hay subida. Hasta A6, la lista muestra lo **pendiente de respaldo** solo si la app puede verificar ese estado (último respaldo manual comprobado con su huella); si no, se oculta. No se promete nube (D-MR-8). Con A6, bandeja de salida con UUID, reintentos idempotentes y uniones sin conflicto, porque los registros son de solo agregar.
 - **Precios sin conexión:** último valor guardado con fecha; si no hay ninguno, el costo queda incompleto (sin cero).
@@ -322,7 +322,7 @@ Cada etapa necesita **autorización propia** y entrega con datos ficticios hasta
 
 | Etapa | Qué entrega | 35 | Depende de | Responsable principal (A-86) |
 |---|---|---|---|---|
-| **MR0 · Decisiones y contratos** | Respuestas a D-MR-1 a D-MR-14; contrato de estados del viaje y de los tres costos; clases de procedencia nuevas (D-AND-5); matriz de aceptación de Codex para Modo Ruta; auditoría de GPT de este plan | — | A-100 | Propietario; Claude (contratos); Codex (matriz); GPT (auditoría) |
+| **MR0 · Decisiones y contratos** | Respuestas a D-MR-1 a D-MR-14 (**hechas**, A-101); contrato detallado de [38](38-contrato-modo-ruta.md) (**redactado**, revisión de Codex pendiente); contrato de estados del viaje y de los tres costos; clases de procedencia nuevas (D-AND-5); matriz de aceptación de Codex para Modo Ruta; auditoría de GPT de este plan | — | A-100 | Propietario; Claude (contratos); Codex (matriz); GPT (auditoría) |
 | **MR1 · Sistema de diseño y armazón** | Tokens, fuentes empaquetadas, 11 componentes React, navegación de cuatro pestañas, pantallas de Inicio, Permisos (solo explicación), Ajustes y Error general con datos ficticios | A2 | A1 aceptada; D-MR-1, D-MR-13 | Claude; Codex revisa |
 | **MR2 · Ciclo del viaje sin GPS** | Máquina de estados; inicio y cierre explícitos con mantener presionado; parada; cancelar con deshacer y 30 días; viaje con kilometraje (odómetro); cierre de viaje; historial simple | A2–A3 | MR1; D-MR-3 | Claude (estados y pantallas); Codex (pruebas de transiciones) |
 | **MR3 · GPS y modo conducción** | Servicio nativo de ubicación; recalculado; modo conducción; GPS interrumpido; Sin GPS; permiso denegado | A5 | MR2; A3 (persistencia); D-MR-2, D-MR-3 | Claude; Codex (pruebas en dispositivo) |
@@ -332,6 +332,8 @@ Cada etapa necesita **autorización propia** y entrega con datos ficticios hasta
 | **MR7 · Cotización y comparación** | Cotización simple y completa; clientes recientes locales; PDF; WhatsApp y Compartir; error de envío; comparador de escenarios y simulación (§5.9) | A7 | MR1, MR5; contratos económicos de la cotización; numeración local segregada; privacidad y preservación de documentos; D-MR-6, D-MR-7 | Claude; Codex (regresión comercial 1.612 y no doble conteo) |
 | **MR8 · Datos asistidos** | Precio de referencia de combustible; TAG por cruces dirigidos; ruta prevista; comparaciones con esos datos (§5.9) | A7b | Fuentes aprobadas (D-MR-9, D-MR-10, D-MR-12), revisando primero lo ya investigado (#20, #21, docs/12); MR3 para TAG | Claude (integración); Codex (falsos positivos y negativos); Deep Research solo si falta evidencia |
 | **MR9 · Cuentas y «Por subir»** | Diseño e integración de inicio con Google nativo, sesión segura y bandeja de salida. **No autoriza nube real**: cada paso de cuentas, migraciones o staging tiene su propia autorización | A6 | D-MR-8; clientes OAuth, migraciones y staging autorizados | Claude; Codex (RLS desde la app) |
+
+**Requisito previo de MR1:** A1 **aceptada** según su acta (dos compilaciones, firma y manifiesto efectivo, restauración y seis perfiles con la misma APK). Cada etapa MR necesita además su propia autorización: aprobar una no autoriza la siguiente, y nada de esto autoriza A2 en adelante de [35](35-arquitectura-android.md).
 
 **Orden recomendado:** MR0 → MR1 → MR2 → MR3 → MR4 → MR5 → MR7 → MR6 → MR8 → MR9. MR6 y MR8 pueden avanzar en paralelo en cuanto lleguen sus fuentes. La cotización de MR7 puede adelantarse después de MR1 si se prioriza; su comparador y simulación esperan a MR5.
 
@@ -380,7 +382,7 @@ Comunes a todas las etapas:
 
 | Etapa | Criterios específicos |
 |---|---|
-| MR0 | Las 14 decisiones respondidas y registradas en #43 y docs/07; contratos de estados y costos revisados por Codex; matriz de aceptación acordada |
+| MR0 | Las 14 decisiones respondidas y registradas en #43 y docs/07 (**cumplido**, A-101). Pendientes para el cierre técnico: contratos de [38](38-contrato-modo-ruta.md) revisados por Codex después de A1 y matriz de aceptación acordada |
 | MR1 | Prueba automática de que los componentes solo usan tokens. Contraste AA medido para cada par de colores usado. Toques de 48 px o más y botón principal de 60. Fuentes cargadas sin red, con licencias incluidas. El tamaño de fuente del sistema al 130 % no rompe pantallas. Lector de pantalla con nombres y estados. Botón Atrás y márgenes de sistema correctos. Sin colores literales fuera de `tokens.css` |
 | MR2 | Todas las transiciones probadas, incluidas las inválidas; los cuatro ejes no se contaminan entre sí. «Es solo una parada» nunca finaliza ni cancela. Sin cierre ni cancelación automáticos. Mantener presionado: se cancela al soltar antes de 1,5 s. Cancelado sin borrado, con deshacer de 10 s y sin purga automática. Cerrar la app o caer el proceso a mitad del viaje conserva el estado. Cambio de reloj y de zona horaria, idempotencia, reinicio del TRIP y cambio de vehículo probados. «Quedó guardado» solo tras escritura confirmada. Registros sellados de solo agregar, idénticos tras exportar e importar |
 | MR3 | Pantalla apagada y Maps o Waze abiertos durante 30 min en el S24 FE y un emulador. Interrupción visible si el sistema corta la captura. **Cero captura fuera del viaje**, verificado con el registro del servicio. Detención real al terminar. Revocación y ubicación aproximada manejadas. Tramo sin señal y sin evidencia registrado como desconocido, nunca con distancia inventada. Con velocidad desconocida no se cierra ni cancela nada. Sin formularios ni teclado en movimiento. Diferencia GPS/odómetro registrada. Batería medida e informada |
@@ -466,5 +468,17 @@ Incorporados de la [auditoría de GPT](https://github.com/ratatecuala/calculador
   - puertas G-1 a G-5;
   - MR9 no autoriza nube real;
   - MR6 y MR8 revisan primero las fuentes ya investigadas.
-- **§8:** recomendaciones de D-MR-2 a D-MR-14 alineadas con la auditoría; siguen pendientes de tu decisión.
+- **§8:** recomendaciones de D-MR-2 a D-MR-14 alineadas con la auditoría; **aprobadas las 14 el 30-11-2026 (A-101)**.
+
+### 11.1 Ajustes de coherencia (auditoría de GPT sobre `504c9b8`)
+
+La [revisión de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7272366041) fue favorable con ajustes menores. Se corrigieron:
+- §0, §2.2 y §11: ya no hablan de decisiones pendientes.
+- §3.2: el cierre automático ya no figura como desarrollo.
+- §4.2: `CostValue` sin estado «comprobado» global.
+- §5.7: compartir un archivo local frente a envío externo.
+- MR0: decisiones cerradas, contratos y matriz pendientes; sin cierre técnico.
+- §6: A1 aceptada como requisito de MR1, con autorizaciones separadas.
+
+Se redactó el contrato documental de [38](38-contrato-modo-ruta.md) para la revisión de Codex después de A1.
 - La reutilización porcentual sigue siendo una **ESTIMACIÓN**.
