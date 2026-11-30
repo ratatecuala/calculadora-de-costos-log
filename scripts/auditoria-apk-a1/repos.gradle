@@ -39,6 +39,14 @@ if (System.getenv('A1_PREPARAR') == '1') {
                 def app = root.project(':app')
                 def aapt = app.dependencies.create('com.android.tools.build:aapt2:8.13.0-13719691:linux@jar')
                 app.configurations.detachedConfiguration(aapt).resolve()
+                // extractDebugAnnotations carga lint-gradle de forma diferida. Precargar el
+                // mismo módulo y sus transitivas en el aprovisionador, sin aplicarlo al proyecto.
+                def lint = app.dependencies.create('com.android.tools.lint:lint-gradle:31.13.0')
+                def lintFiles = app.configurations.detachedConfiguration(lint).resolve()
+                if (!lintFiles.any { it.name == 'lint-gradle-31.13.0.jar' }) {
+                    throw new GradleException('No se pudo verificar la herramienta de anotaciones de AGP')
+                }
+
             }
         }
     }

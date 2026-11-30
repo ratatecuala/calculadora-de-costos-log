@@ -266,3 +266,7 @@ Es una **regla permanente** (A-48, ver [AGENTS.md](AGENTS.md) §10):
 - Cada avance material (función, decisión, arquitectura, despliegue, prueba, bloqueo o hito) actualiza este README en el mismo PR o commit.
 - La versión de la portada de GitHub (`main`) se sincroniza con un **PR exclusivamente documental**, que fusiona solo el propietario.
 - No hay monitorización automática: lo actualiza el agente cada vez que trabaja en el repositorio.
+
+## Primer ensayo experimental de APK A1
+
+El ensayo de GitHub se detuvo al faltar el componente de anotaciones de AGP en el repositorio verificado sin red. [Acta del ensayo y corrección del aprovisionamiento](docs/acta-ensayo-apk-a1.md).
