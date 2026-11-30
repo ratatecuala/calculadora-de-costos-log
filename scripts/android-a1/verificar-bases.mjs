@@ -21,7 +21,13 @@ const CAMBIOS_A1 = new Set(['src/medicion/main.tsx', 'src/medicion/ui.tsx', 'src
 const HUELLA = 'src/shared/campo/huella.js';
 const ARCHIVOS_MOTOR = ['engine/inputs.ts', 'engine/measures.ts', 'engine/rounding.ts', 'engine/types.ts'];
 
-const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
+function git(...args) {
+  const resultado = spawnSync('git', args, { encoding: 'utf8' });
+  if (resultado.error || resultado.status !== 0) {
+    throw new Error(`Git no pudo comprobar la referencia o archivo (${args.join(' ')}): ${resultado.error?.message ?? resultado.stderr.trim()}`);
+  }
+  return resultado;
+}
 const archivos = (rev, ...rutas) => git('ls-tree', '-r', '--name-only', rev, '--', ...rutas).stdout.split('\n').filter(Boolean);
 const blob = (rev, ruta) => git('rev-parse', `${rev}:${ruta}`).stdout.trim();
 const local = (ruta) => git('hash-object', ruta).stdout.trim();
@@ -34,6 +40,7 @@ function cotejar(rev, rutas, excluir = new Set()) {
     n++;
     if (blob(rev, ruta) !== local(ruta)) { fallas++; console.log(`✖ distinto de ${rev.slice(0, 7)}: ${ruta}`); }
   }
+  if (!n) throw new Error(`Sin archivos cotejados para la base ${rev}`);
   return n;
 }
 const nA89 = cotejar(A89, ['src/engine', 'src/web/session.ts', 'src/web/storage.ts', 'src/shared/snapshot.ts', 'src/shared/modalidad.ts', 'docs/casos-dorados-a89', 'scripts/aceptacion-a89']);
