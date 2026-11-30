@@ -611,3 +611,87 @@ Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-c
 | A-94 | Desactivar **temporalmente** la autenticación del Worker `medicion-privada` | Misma URL; no eliminar registros; conservar el código de autenticación para reactivarlo; costo $0; permitir la actualización automática del service worker; no modificar Supabase ni la calculadora comercial; documentar en GitHub; verificar el acceso directo sin usuario ni contraseña. Se implementa con la variable `MEDICION_ACCESO_ABIERTO="1"`; al borrarla vuelve la contraseña |
 
 **A-94, ejecución (29-11-2026, 21:45 hora de Chile):** versión 5 del Worker con `MEDICION_ACCESO_ABIERTO="1"` y el secreto conservado. Acceso sin credenciales verificado (e2e 145/0) y actualización automática del service worker probada con datos. Detalles en docs/34 §4.4 (rama de #57).
+
+## Directiva del 29-11-2026 (hora de Chile): MVP Android primero (A-95)
+
+Comunicada por el propietario en el hilo del proyecto el 29-11-2026, 22:51 hora de Chile. Registro literal en [#43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7266593612). **APROBADA como dirección estratégica**; la migración efectiva **no** está autorizada.
+
+Texto literal del propietario:
+
+> Cambio estratégico: MVP Android primero
+> Suspendemos el desarrollo de nuevas funcionalidades web. Conservaremos todo el trabajo realizado.
+> Tu responsabilidad es preparar la arquitectura de migración hacia Android, manteniendo abierta la compatibilidad futura con iOS y web.
+> Investigar y evaluar:
+>
+> * Capacitor frente a React Native y otras alternativas.
+> * Reutilización de React, TypeScript y motor A-89.
+> * Compatibilidad con Supabase y Cloudflare.
+> * Almacenamiento local, funcionamiento sin conexión y respaldos.
+> * Cámara y reconocimiento de odómetro y boletas.
+> * GPS durante viajes y en segundo plano.
+> * Integración con Google Maps y Waze.
+> * Seguridad, autenticación y permisos del dispositivo.
+> * Generación de APK para pruebas privadas gratuitas.
+>
+> Presentar arquitectura recomendada, componentes reutilizables, riesgos, dependencias y plan de migración por etapas.
+> Actualizar la documentación de continuidad.
+> No comenzar la migración efectiva, instalar dependencias, contratar servicios, activar facturación ni publicar aplicaciones hasta recibir autorización.
+
+| ID | Decisión | Alcance |
+|---|---|---|
+| A-95 | MVP Android primero; se suspenden las funciones web nuevas y se conserva todo lo realizado | **Autoriza solo** investigación y documentación de la arquitectura de migración, con compatibilidad futura con iOS y web. **No autoriza:** iniciar la migración, instalar dependencias, contratar servicios, activar facturación ni publicar aplicaciones |
+
+**A-95, entrega (29-11-2026, hora de Chile):** arquitectura **PROPUESTA** en [35](35-arquitectura-android.md). Recomienda Capacitor 8 y la herramienta de medición como primer MVP, con plan por etapas A0–A8. Decisiones pendientes D-AND-1 a D-AND-7 ([35 §16](35-arquitectura-android.md#16-decisiones-pendientes-del-propietario)). Relación con A-49: ver D-AND-7.
+
+**A-95, conciliación de A0 (29-11-2026, hora de Chile):** revisión de Codex ([matriz](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266672194)) y [auditoría conjunta de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266979843), favorable a Capacitor 8 y a un primer candidato **privado** de medición; el MVP comercial requiere además A7 y la nueva etapa A7b. Correcciones incorporadas en [35 §19–§20](35-arquitectura-android.md#20-conciliación-de-a0-tras-la-auditoría-conjunta-de-gpt-29-11-2026). **A0 sigue abierto** hasta tu aprobación explícita de D-AND-1 a D-AND-7.
+
+## Aprobación del 29-11-2026 (hora de Chile): decisiones D-AND de la arquitectura Android (A-96)
+
+El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-2026, 23:31 hora de Chile), la opción literal **«Aprobar las 7 recomendadas»** ante la pregunta **«¿Apruebas las 7 decisiones D-AND recomendadas para cerrar A0?»**. Registro literal en #43. **APROBADA.** Cierra la etapa A0 de [35](35-arquitectura-android.md#16-decisiones-pendientes-del-propietario).
+
+| ID | Decisión aprobada |
+|---|---|
+| D-AND-1 | Primer APK: herramienta de medición de #57 como candidato **privado**; producto comercial integrado después (A7 + A7b) |
+| D-AND-2 | Capacitor como base de la app móvil, **condicionado a la prueba de A1** |
+| D-AND-3 | Compilación local en el PC del propietario; no en artefactos del repositorio público |
+| D-AND-4 | Diferir la creación de cuentas hasta tener un candidato probado y un canal autorizado; revisar antes de enero de 2027 |
+| D-AND-5 | Procedencias «leído de foto, confirmado por el usuario» y «medido por GPS» como fuentes distintas, nunca promovidas a cobro o consumo comprobado; coordinadas con Codex |
+| D-AND-6 | Proteger el Worker de medición antes de cualquier distribución y conservar su origen hasta restaurar los datos en la app |
+| D-AND-7 | Web complementaria durante el MVP Android |
+
+**No autoriza** iniciar A1 (instalar Capacitor ni dependencias, crear `android/`), crear cuentas, desplegar ni publicar: A1 requiere autorización aparte.
+
+## Autorización del 29-11-2026 (hora de Chile): etapa A1 de Android (A-97 y A-97b)
+
+**A-97** (23:34 hora de Chile, hilo del proyecto; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7267143957)):
+
+> Autorizo iniciar exclusivamente la etapa A1 de migración Android. Construir la primera APK privada de medición con Capacitor 8, siguiendo la arquitectura aprobada y los siete criterios de aceptación de Codex. Utilizar únicamente datos ficticios. Mantener A-89 intacto y trabajar en una rama aislada. No crear cuentas, generar gastos, fusionar PR ni desplegar servicios. Coordinar con Codex y proporcionarme instrucciones sencillas para preparar mi computador e instalar la APK en mi teléfono. El rediseño Modo Ruta se incorporará posteriormente.
+
+**A-97b** (23:37 hora de Chile, hilo del proyecto; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7267349110)):
+
+> Actualizamos los criterios de compatibilidad de A1. * Android 13 (API 33) como versión mínima propuesta. * Utilizar emuladores para Android 13, 14, 15 y 16. * Samsung Galaxy S24 FE como dispositivo físico principal. * Simular también equipos con recursos limitados. * No comprar teléfonos adicionales. Actualizar la arquitectura y matriz de aceptación. Mantener todos los demás requisitos de seguridad, conservación y regresión. Avanzar con A1 utilizando datos ficticios y presupuesto $0.
+
+| ID | Decisión | Límites |
+|---|---|---|
+| A-97 | **APROBADA.** Etapa A1: primera APK privada de medición con Capacitor 8, criterios A1-01 a A1-07 de Codex, rama aislada | Solo datos ficticios; A-89 intacto. **No autoriza** cuentas, gastos, despliegues, merge ni etapas A2 en adelante. Modo Ruta, después |
+| A-97b | **APROBADA.** minSdk 33 (Android 13); emuladores API 33–36 y uno de bajos recursos; Samsung Galaxy S24 FE como físico principal | Presupuesto $0, sin comprar teléfonos. Se mantienen los demás requisitos de seguridad, conservación y regresión |
+
+**Estado (30-11):** implementación en el [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67), borrador, rama `claude/android-a1`. Detalle en [36](36-android-a1.md). La APK la compila el propietario en su PC (D-AND-3), porque el entorno en la nube no alcanza el SDK de Android.
+
+## Autorización del 30-11-2026 (hora de Chile): VERSION_MOTOR y seguridad de A1 (A-98)
+
+01:59 hora de Chile, en el proyecto ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7269266087)):
+
+> Autorizo la corrección exclusiva de los metadatos VERSION_MOTOR en la rama A1, sin modificar las ramas originales de #57 y #65, las fórmulas ni los sellos históricos. Revisa la auditoría de GPT: https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7269248255 Además: * Restringir las carpetas que Android permite compartir. * Evaluar la actualización segura de Zod en una rama aislada. * Resolver los pendientes de seguridad. * Coordinar con Codex la validación independiente. Trabajar exclusivamente en la nube. No implementar todavía Modo Ruta.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-98 | **APROBADA.** VERSION_MOTOR con la identidad real del motor solo en la rama A1; FileProvider acotado; Zod y seguridad evaluados en rama aislada; validación independiente de Codex | Sin tocar las ramas de #57/#65, fórmulas ni sellos; solo en la nube; sin Modo Ruta, merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `2514000` y `52a01f6`; evaluación en el [PR #68](https://github.com/ratatecuala/calculadora-de-costos-log/pull/68), pendiente de decisión para integrarla |
+
+## Decisión del 30-11-2026 (hora de Chile): Zod 4 y herramientas en A1 (A-99)
+
+02:52 hora de Chile. En la tarjeta de decisión del proyecto, ante **«¿Integras en A1 la actualización de Zod y herramientas (PR #68)?»**, el propietario eligió literalmente **«Sí, integrar en A1»** ([registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7270097496)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-99 | **APROBADA.** Zod 4.6.7, vite 6.4.6, vitest 4.1.12, @vitejs/plugin-react 4.7.0 y vite-node 3.2.4 en la rama A1; excepción de congelación para las dos líneas de `z.record` de `src/medicion/repositorio.ts` (#57) y ajustes de Zod 4 en `src/shared/cargo.ts` y `src/shared/resources.ts` | Solo en la rama A1. Sin tocar las ramas de #57, #65 ni #34, fórmulas ni sellos; sin merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `1a4ea72`; `npm audit` 0 |
