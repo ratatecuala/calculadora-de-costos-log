@@ -1,4 +1,5 @@
 /** Piezas de interfaz compartidas por las pantallas de la herramienta de medición. */
+import { esNativo, guardarArchivoNativo } from './plataforma';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Almacen } from './almacen';
 import type { Aviso } from './calculos';
@@ -90,8 +91,18 @@ export function Confirmar(props: { texto: ReactNode; si: string; onSi: () => voi
   );
 }
 
-/** Descarga un archivo generado en el dispositivo (sin red). */
+/**
+ * Descarga un archivo generado en el dispositivo (sin red). En la app Android lo guarda en
+ * Documentos/Medición y abre la hoja de compartir (`plataforma.ts`); el aviso confirma dónde quedó.
+ */
 export function descargar(nombre: string, contenido: string, tipo: string): void {
+  if (esNativo()) {
+    void guardarArchivoNativo(nombre, contenido).then(
+      (ruta) => avisarExportacion(`Guardado en ${ruta}.`),
+      (err: unknown) => avisarExportacion(`No se pudo guardar ${nombre}: ${err instanceof Error ? err.message : 'error desconocido'}. Revisa el espacio libre e inténtalo de nuevo.`),
+    );
+    return;
+  }
   const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
   const a = document.createElement('a');
   a.href = url;
@@ -100,6 +111,21 @@ export function descargar(nombre: string, contenido: string, tipo: string): void
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Aviso breve, en la página (nunca alert()), del resultado de una exportación en la app Android. */
+function avisarExportacion(texto: string): void {
+  let el = document.querySelector<HTMLElement>('[data-aviso-exportacion]');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'm-info m-aviso-exportacion';
+    el.setAttribute('role', 'status');
+    el.setAttribute('data-aviso-exportacion', '');
+    document.body.appendChild(el);
+  }
+  el.textContent = texto;
+  window.clearTimeout(Number(el.dataset.t));
+  el.dataset.t = String(window.setTimeout(() => el?.remove(), 6000));
 }
 
 /** Re-render periódico (cronómetro del tramo en curso). */

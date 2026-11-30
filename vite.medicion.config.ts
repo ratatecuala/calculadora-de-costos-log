@@ -68,9 +68,56 @@ function politicaSeguridad(): Plugin {
   };
 }
 
+/**
+ * Ensayo A1 (A-97, criterios A1-06/A1-07): SOLO con VITE_ENSAYO_A89=1 se agrega la entrada
+ * `ensayo-a89.html`, que expone el motor A-89 de #65 a la instrumentación por adb. Igual que el adaptador
+ * de host de Codex (`scripts/aceptacion-a89/producto.mjs`), se cuenta cada invocación de `computeMeasures`
+ * y `calcularModalidad` mientras el observador está activo, para probar cero recálculos al leer históricos.
+ * Nunca se usa en compilaciones distribuibles.
+ */
+function contarCalculosEnsayo(): Plugin {
+  const firmas = new Map([['/engine/measures.ts', 'computeMeasures'], ['/engine/modalidad.ts', 'calcularModalidad']]);
+  const cargadas = new Set<string>();
+  return {
+    name: 'ensayo-a89-contar-calculos',
+    enforce: 'pre',
+    transform(code, id) {
+      const entrada = [...firmas].find(([ruta]) => id.endsWith(ruta));
+      if (!entrada) return;
+      const [ruta, nombre] = entrada;
+      const patron = new RegExp('(export function ' + nombre + '\\([^)]*\\)[^{]*\\{)');
+      if (!patron.test(code)) throw new Error('Falta instrumentación de ' + nombre);
+      cargadas.add(ruta);
+      return code.replace(patron, '$1\nif(globalThis.__observadorA89?.activa) globalThis.__observadorA89.llamadas++;');
+    },
+    buildEnd() {
+      if (cargadas.size !== firmas.size) throw new Error('Ensayo A1: falta observar el motor (' + [...cargadas].join(', ') + ')');
+    },
+  };
+}
+
+/** Huellas SHA-256 de cada archivo del build de ensayo, para asociar el motor ejecutado con la APK. */
+function huellasEnsayo(): Plugin {
+  return {
+    name: 'ensayo-a89-huellas',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_opciones, bundle) {
+      const huellas: Record<string, string> = {};
+      for (const [nombre, salida] of Object.entries(bundle)) {
+        const datos = salida.type === 'chunk' ? salida.code : salida.source;
+        huellas[nombre] = createHash('sha256').update(datos).digest('hex');
+      }
+      const ordenadas = Object.fromEntries(Object.entries(huellas).sort(([a], [b]) => a.localeCompare(b)));
+      this.emitFile({ type: 'asset', fileName: 'ensayo-huellas.json', source: JSON.stringify({ ensayo: 'A1', archivos: ordenadas }, null, 2) + '\n' });
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, raiz, 'VITE_FF_MEDICION');
   const activa = env.VITE_FF_MEDICION === '1';
+  const ensayo = loadEnv(mode, raiz, 'VITE_ENSAYO_A89').VITE_ENSAYO_A89 === '1';
   if (command === 'build' && !activa) {
     throw new Error(
       'Herramienta de medición DESACTIVADA: el build exige VITE_FF_MEDICION=1 (flag apagada por defecto, A-90 D-1). ' +
@@ -83,12 +130,18 @@ export default defineConfig(({ command, mode }) => {
     envPrefix: 'VITE_FF_MEDICION',
     base: './',
     publicDir: false,
-    plugins: [react(), serviceWorker(), politicaSeguridad()],
+    plugins: [react(), serviceWorker(), politicaSeguridad(), ...(ensayo ? [contarCalculosEnsayo(), huellasEnsayo()] : [])],
     server: { fs: { allow: [raiz] } },
     build: {
       outDir: fileURLToPath(new URL('./dist-medicion', import.meta.url)),
       emptyOutDir: true,
       sourcemap: false,
+      rollupOptions: {
+        input: {
+          index: fileURLToPath(new URL('./medicion/index.html', import.meta.url)),
+          ...(ensayo ? { ensayo: fileURLToPath(new URL('./medicion/ensayo-a89.html', import.meta.url)) } : {}),
+        },
+      },
     },
   };
 });

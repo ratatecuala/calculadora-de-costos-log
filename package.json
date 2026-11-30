@@ -15,18 +15,26 @@
     "deploy:staging": "npm run build:staging && wrangler deploy",
     "dev:medicion": "vite --config vite.medicion.config.ts",
     "build:medicion": "tsc -p tsconfig.json --noEmit && vite build --config vite.medicion.config.ts",
-    "build:medicion-privada": "VITE_FF_MEDICION=1 npm run build:medicion && node scripts/medicion-worker/empaquetar.mjs"
+    "build:medicion-privada": "VITE_FF_MEDICION=1 npm run build:medicion && node scripts/medicion-worker/empaquetar.mjs",
+    "android:apk": "node scripts/android-a1/compilar.mjs",
+    "android:conectar": "node scripts/android-a1/conectar.mjs",
+    "android:bases": "node scripts/android-a1/verificar-bases.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/share": "8.0.3",
     "@supabase/supabase-js": "2.118.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.2",
     "@types/node": "^22.10.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

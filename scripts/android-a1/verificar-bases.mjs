@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+/**
+ * A1-01/A1-06 (A-97): prueba que el árbol de la APK conserva sin cambios el código congelado.
+ * Compara el blob de git de cada archivo con su original en:
+ *   - #65 `3dfd932`: motor, sesión, lectores históricos, snapshot, casos dorados de #59 y adaptador de host;
+ *   - #57 `751b718`: herramienta de medición y contrato de campo (salvo los archivos de plataforma de A1).
+ * Uso: node scripts/android-a1/verificar-bases.mjs   (código de salida 0 = todo idéntico)
+ */
+import { spawnSync } from 'node:child_process';
+
+const A89 = '3dfd932835c6b91c370b389254e3375b48c1516b';
+const MEDICION = '751b7184fcc7b1690514963ca3ff4d79a4cb3e6c';
+/** Archivos de medición que A1 cambia a propósito (plataforma nativa); todo lo demás debe ser idéntico. */
+const CAMBIOS_A1 = new Set(['src/medicion/main.tsx', 'src/medicion/ui.tsx', 'src/medicion/App.tsx', 'src/medicion/pantallas/Alta.tsx', 'src/medicion/medicion.css', 'src/medicion/plataforma.ts', 'src/medicion/atras.ts']);
+
+const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
+const archivos = (rev, ...rutas) => git('ls-tree', '-r', '--name-only', rev, '--', ...rutas).stdout.split('\n').filter(Boolean);
+const blob = (rev, ruta) => git('rev-parse', `${rev}:${ruta}`).stdout.trim();
+const local = (ruta) => git('hash-object', ruta).stdout.trim();
+
+let fallas = 0;
+function cotejar(rev, rutas, excluir = new Set()) {
+  let n = 0;
+  for (const ruta of archivos(rev, ...rutas)) {
+    if (excluir.has(ruta)) continue;
+    n++;
+    if (blob(rev, ruta) !== local(ruta)) { fallas++; console.log(`✖ distinto de ${rev.slice(0, 7)}: ${ruta}`); }
+  }
+  return n;
+}
+const nA89 = cotejar(A89, ['src/engine', 'src/web/session.ts', 'src/web/storage.ts', 'src/shared/snapshot.ts', 'src/shared/modalidad.ts', 'docs/casos-dorados-a89', 'scripts/aceptacion-a89']);
+const nMed = cotejar(MEDICION, ['src/medicion', 'src/shared/campo'], CAMBIOS_A1);
+console.log(`${fallas === 0 ? '✔' : '✖'} ${nA89} archivos de #65 y ${nMed} de #57 cotejados; ${fallas} diferencia(s).`);
+console.log(`  Cambios intencionales de A1 en medición (no cotejados): ${[...CAMBIOS_A1].join(', ')}`);
+process.exit(fallas === 0 ? 0 : 1);

@@ -3,6 +3,7 @@
  * perder lo escrito y avanzar sin saber todo: lo que no se sabe queda desconocido, nunca inventado.
  */
 import { useState } from 'react';
+import { usarAtras } from '../atras';
 import { borradorDesdeVehiculo, borradorVacio, ETIQUETA_TIPO, faltaParaGuardar, kmLDeclarado, PASOS_ALTA, vehiculoDesdeAlta, type BorradorAlta } from '../alta';
 import { Contadores, IconoAtras, IconoVehiculo, TableroEjemplo } from '../ilustraciones';
 import type { Combustible, FormaConsumo, LecturaConsumo, LecturaTablero, Octanaje, TipoVehiculo, UnidadConsumo, VehiculoMedicion } from '../modelo';
@@ -50,6 +51,18 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
   const [paso, setPaso] = useState(0);
   const [b, setB] = useState<BorradorAlta>(() => (props.previo ? borradorDesdeVehiculo(props.previo) : borradorVacio()));
   const [error, setError] = useState<string | null>(null);
+  // Atrás de Android: paso anterior; en el primer paso, cancelar si se puede (si no, lo decide la app).
+  usarAtras(() => {
+    if (paso > 0) {
+      setPaso(paso - 1);
+      return true;
+    }
+    if (props.onCancelar) {
+      props.onCancelar();
+      return true;
+    }
+    return false;
+  });
   const cambiar = (x: Partial<BorradorAlta>) => setB((s) => ({ ...s, ...x }));
   const ultimo = paso === PASOS_ALTA.length - 1;
 
