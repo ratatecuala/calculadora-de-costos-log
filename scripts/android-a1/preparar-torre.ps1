@@ -82,6 +82,11 @@ Run git.exe @('-C',$src,'checkout','--detach',$base)
 $commit = (Run git.exe @('-C',$src,'rev-parse','HEAD')).Trim()
 if ($commit -cne $base) { throw 'El checkout no coincide con el candidato autorizado.' }
 Run git.exe @('-C',$src,'diff','--exit-code','HEAD','--')
+$base65 = '3dfd932835c6b91c370b389254e3375b48c1516b'
+$base57 = '751b7184fcc7b1690514963ca3ff4d79a4cb3e6c'
+foreach ($referencia in @($base65,$base57)) { Run git.exe @('-C',$src,'cat-file','-e',($referencia + '^{commit}')) }
+Run git.exe @('-C',$src,'diff','--exit-code',$base65,'HEAD','--','src/engine','src/web/session.ts','src/web/storage.ts','src/shared/snapshot.ts','src/shared/modalidad.ts','docs/casos-dorados-a89','scripts/aceptacion-a89')
+Run git.exe @('-C',$src,'diff','--exit-code',$base57,'HEAD','--','scripts/ci-medicion/fixtures/antes-de-a92.json')
 [ordered]@{ nombre=$equipo.Name; cpu=$cpu; gpu=$gpu; ramGiB=$ram; libreGiB=[math]::Floor($drive.AvailableFreeSpace/1GB); commit=$commit; git=(Run git.exe @('--version')); node=(Run node.exe @('--version')); npm=(Run npm.cmd @('--version')); java=(Get-Content "$java\release" | Select-String '^JAVA_VERSION=') -as [string] } | ConvertTo-Json | Set-Content "$run\entorno.json" -Encoding UTF8
 $wrapper = Join-Path $src 'android\gradle\wrapper'
 if ((Get-FileHash "$wrapper\gradle-wrapper.jar").Hash -ne '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172') { throw 'Wrapper Gradle inesperado.' }
