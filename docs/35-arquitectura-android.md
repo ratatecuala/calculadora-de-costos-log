@@ -443,7 +443,7 @@ Pendientes de A0 según Codex: decisiones D-AND, versiones mínimas de Android y
 
 ## 20. Conciliación de A0 tras la auditoría conjunta de GPT (29-11-2026)
 
-GPT revisó este documento en `83878eb`, la matriz de Codex (§19.5), su expediente técnico y la investigación de Deep Research ([auditoría en #66](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266979843)). **Favorable** a Capacitor 8, recursos empaquetados, puertos y un primer candidato **privado** de medición. **A0 no está cerrado:** las D-AND requieren tu aprobación explícita. Cómo quedó incorporada cada corrección:
+GPT revisó este documento en `83878eb`, la matriz de Codex (§19.5), su expediente técnico y la investigación de Deep Research ([auditoría en #66](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266979843)). **Favorable** a Capacitor 8, recursos empaquetados, puertos y un primer candidato **privado** de medición. **A0 no estaba cerrado en ese momento** (texto histórico de la auditoría): las D-AND se aprobaron después con A-96, que cerró A0. Cómo quedó incorporada cada corrección:
 
 ### 20.1 Bases fijas e integración sin fusionar
 - Bases exactas para A1: **#57 `751b718`**, **#65 `3dfd932`** y **#34 `60d7fc6`**. La integración se diseña **sin fusionar** esos PR (rama de trabajo propia que los combina para el APK).
@@ -484,7 +484,7 @@ Acordado en la [revisión de coordinación sobre `9cd99de`](https://github.com/r
 - Diseño UX comercial aprobado antes de implementarlo; navegación externa separada del plan de viaje; sección de seguridad de datos de Play, eliminación de cuenta si aplica, permisos y privacidad (§15, fila A8).
 - No se presenta la reutilización como hecho probado ni se garantiza GPS continuo.
 
-**Siguiente paso:** con esta versión conciliada, tu aprobación explícita de D-AND-1 a D-AND-7 (§16) cierra A0. A1 requiere autorización aparte.
+**Estado posterior:** D-AND-1 a D-AND-7 aprobadas (A-96); A0 cerrada con dictamen favorable de GPT. A1 requiere autorización aparte; su instrumentación de ensayo queda fuera de cualquier compilación distribuible y el emulador no sustituye la prueba física.
 
 ---
 
