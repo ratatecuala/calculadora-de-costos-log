@@ -611,3 +611,34 @@ Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-c
 | A-94 | Desactivar **temporalmente** la autenticación del Worker `medicion-privada` | Misma URL; no eliminar registros; conservar el código de autenticación para reactivarlo; costo $0; permitir la actualización automática del service worker; no modificar Supabase ni la calculadora comercial; documentar en GitHub; verificar el acceso directo sin usuario ni contraseña. Se implementa con la variable `MEDICION_ACCESO_ABIERTO="1"`; al borrarla vuelve la contraseña |
 
 **A-94, ejecución (29-11-2026, 21:45 hora de Chile):** versión 5 del Worker con `MEDICION_ACCESO_ABIERTO="1"` y el secreto conservado. Acceso sin credenciales verificado (e2e 145/0) y actualización automática del service worker probada con datos. Detalles en docs/34 §4.4 (rama de #57).
+
+## Directiva del 29-11-2026 (hora de Chile): MVP Android primero (A-95)
+
+Comunicada por el propietario en el hilo del proyecto el 29-11-2026, 22:51 hora de Chile. Registro literal en #43. **APROBADA como dirección estratégica**; la migración efectiva **no** está autorizada.
+
+Texto literal del propietario:
+
+> Cambio estratégico: MVP Android primero
+> Suspendemos el desarrollo de nuevas funcionalidades web. Conservaremos todo el trabajo realizado.
+> Tu responsabilidad es preparar la arquitectura de migración hacia Android, manteniendo abierta la compatibilidad futura con iOS y web.
+> Investigar y evaluar:
+>
+> * Capacitor frente a React Native y otras alternativas.
+> * Reutilización de React, TypeScript y motor A-89.
+> * Compatibilidad con Supabase y Cloudflare.
+> * Almacenamiento local, funcionamiento sin conexión y respaldos.
+> * Cámara y reconocimiento de odómetro y boletas.
+> * GPS durante viajes y en segundo plano.
+> * Integración con Google Maps y Waze.
+> * Seguridad, autenticación y permisos del dispositivo.
+> * Generación de APK para pruebas privadas gratuitas.
+>
+> Presentar arquitectura recomendada, componentes reutilizables, riesgos, dependencias y plan de migración por etapas.
+> Actualizar la documentación de continuidad.
+> No comenzar la migración efectiva, instalar dependencias, contratar servicios, activar facturación ni publicar aplicaciones hasta recibir autorización.
+
+| ID | Decisión | Alcance |
+|---|---|---|
+| A-95 | MVP Android primero; se suspenden las funciones web nuevas y se conserva todo lo realizado | **Autoriza solo** investigación y documentación de la arquitectura de migración, con compatibilidad futura con iOS y web. **No autoriza:** iniciar la migración, instalar dependencias, contratar servicios, activar facturación ni publicar aplicaciones |
+
+**A-95, entrega (29-11-2026, hora de Chile):** arquitectura **PROPUESTA** en [35](35-arquitectura-android.md). Recomienda Capacitor 8 y la herramienta de medición como primer MVP, con plan por etapas A0–A8. Decisiones pendientes D-AND-1 a D-AND-7 ([35 §16](35-arquitectura-android.md#16-decisiones-pendientes-del-propietario)). Relación con A-49: ver D-AND-7.

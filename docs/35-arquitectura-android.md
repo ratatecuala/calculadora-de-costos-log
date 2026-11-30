@@ -1,0 +1,398 @@
+# 35 · Arquitectura de migración a Android (MVP Android primero)
+
+**Estado: PROPUESTO (29-11-2026, hora de Chile).** Documento de investigación y arquitectura encargado por el propietario con la directiva A-95 ([07](07-decisiones.md)). **No** inicia la migración, **no** instala dependencias, **no** crea cuentas ni servicios, **no** activa facturación y **no** publica aplicaciones. Cada etapa del §15 necesita su propia autorización.
+
+**Autor:** Claude Code (arquitectura e integración, A-86). Las afirmaciones técnicas sobre plataformas se apoyan en documentación oficial consultada el 29-11-2026 (§18). Las hipótesis de dominio (contenido de las boletas, comportamiento real del GPS en ruta) están marcadas **POR VALIDAR** y, si requieren investigación de fondo, van a Deep Research mediante GPT (AGENTS.md §1.6).
+
+---
+
+## 0. Resumen en lenguaje simple
+
+1. **Recomendación: Capacitor.** Envuelve la app React que ya existe en una app Android real, con acceso a cámara, GPS, archivos y notificaciones mediante complementos. Se reutiliza casi todo el código: el motor, la lógica A-89 de la herramienta de medición, los contratos de Codex, las pruebas y la mayor parte de las pantallas. React Native obligaría a reescribir todas las pantallas (unas 6.400 líneas de componentes y 1.900 de CSS) sin una ganancia que este producto necesite.
+2. **La misma base sirve para iOS y web.** Capacitor genera Android, iOS y la web desde un solo proyecto. iOS queda abierto para más adelante; requiere un Mac (o un equipo macOS en la nube) y la cuenta de Apple de US$99 al año, que **no** se piden ahora.
+3. **Punto de partida sugerido para el MVP: la herramienta de medición de #57** (vehículo, viajes, recargas, presupuesto A-89, historial y respaldo). Ya funciona sin conexión, guarda todo en el teléfono y fue probada en un Android real. Es la que más gana con una app nativa (GPS en viaje, cámara, respaldos en archivos). El cotizador se incorpora en una etapa posterior. Es una decisión tuya (D-AND-1).
+4. **Funciona sin conexión por diseño.** Los archivos de la app van dentro del APK; los datos se quedan en el teléfono. La nube (Supabase) se vuelve opcional para respaldo y varios dispositivos, más adelante y con tu autorización.
+5. **APK de prueba gratis:** se puede generar sin pagar nada y repartir a un grupo pequeño. Desde 2027 Google exigirá que el desarrollador esté verificado para instalar APK fuera de Play en teléfonos certificados; existe una **cuenta gratuita de distribución limitada** (hasta 50 dispositivos) que cubre este caso (§11).
+6. **Nada de esto cuesta dinero en las etapas A1 a A7.** Requieren solo herramientas gratuitas y los planes gratuitos actuales. Los costos aparecen solo si decides publicar en Play (US$25, pago único), iOS (US$99 al año) o servicios pagados, que este plan evita.
+
+---
+
+## 1. Punto de partida (inventario al 29-11-2026)
+
+| Pieza | Dónde | Tamaño aprox. | Depende del navegador |
+|---|---|---|---|
+| Motor de costos | `src/engine/` | 390 líneas | No (puro) |
+| Contratos compartidos (ruta, vehículo, cotización, snapshot v3, procedencia, enlace a Maps) | `src/shared/` | 1.580 líneas | No |
+| Contrato de campo de Codex (huellas, paquetes, intervalos) | `src/shared/campo/` (rama de #57) | 730 líneas | No |
+| Lógica de la herramienta de medición: modelo, cálculos, presupuesto A-89, repositorio con inmutabilidad, sellos, exportación CSV, respaldo | `src/medicion/*.ts` (rama de #57) | 2.460 líneas | Solo `almacen.ts` (IndexedDB) y `foto.ts` (canvas) |
+| Pantallas de la herramienta de medición | `src/medicion/**/*.tsx` + CSS | 3.090 + 930 líneas | Sí (React DOM) |
+| App comercial (cotizador): pantallas, almacenamiento local, cuentas | `src/web/` | 7.080 líneas + 1.000 de CSS | Sí |
+| Worker de Cloudflare (`/api/route`, contador en Durable Object) | `src/server/` | 1.270 líneas | No aplica (servidor) |
+| Worker privado de medición | `src/medicion-worker/` (rama de #57) | 110 líneas | No aplica |
+| Base Supabase con RLS | `supabase/migrations/` | 7 migraciones | No aplica |
+
+La arquitectura existente ya separa el núcleo puro de la interfaz y del almacenamiento (`Almacen`, `QuoteRepository`, `KeyValueStore`), con adaptadores en memoria para las pruebas. **Esa separación es lo que hace barata la migración.**
+
+---
+
+## 2. Alternativas evaluadas
+
+Criterios, en orden de peso: reutilización del código y de las pruebas existentes; acceso a cámara, GPS en segundo plano, archivos y notificaciones; funcionamiento sin conexión; costo $0; camino a iOS y web; mantenimiento por un equipo de agentes con revisión independiente; riesgo de dependencia de un proveedor.
+
+| Opción | Qué es | Reutilización | Nativo (cámara, GPS en viaje, archivos) | iOS / web | Costo | Veredicto |
+|---|---|---|---|---|---|---|
+| **Capacitor 8** (Ionic, MIT) | La app web corre en un WebView dentro de una app nativa; complementos para las funciones del teléfono | **Muy alta:** motor, lógica, pantallas React, CSS, pruebas Vitest y e2e | Sí, con complementos oficiales y comunitarios; se puede escribir uno propio en Kotlin | iOS y web desde el mismo código | $0 | **Recomendada** |
+| React Native + Expo | Interfaz con componentes nativos, lógica en JS/TS | Alta en lógica; **nula en pantallas y CSS** (no hay DOM) | Muy bueno (`expo-location` con tareas en segundo plano, cámara) | iOS sí; web con `react-native-web`, con diferencias | $0 con compilación local; EAS en la nube tiene cupo gratuito limitado | Descartada para el MVP: reescribe unas 8.000 líneas de interfaz y sus pruebas e2e |
+| PWA instalable / TWA (Bubblewrap) | La web actual instalada desde Chrome, o envuelta para Play | Total | **No** hay GPS en segundo plano ni servicio en primer plano; cámara solo por el navegador | Sí | $0 | Insuficiente para viajes con GPS; útil como respaldo |
+| Flutter | Interfaz y lógica en Dart | **Nula** (motor y contratos se reescriben en Dart y se pierden los casos dorados) | Muy bueno | Sí | $0 | Descartada |
+| Kotlin nativo / Kotlin Multiplatform | App nativa; KMP comparte lógica en Kotlin | Nula para TS | Excelente | KMP: iOS sí, web inmaduro | $0 | Descartada: duplica el motor en otro lenguaje |
+| Tauri 2 (móvil) | WebView con núcleo en Rust | Alta | Ecosistema móvil aún pequeño | Sí | $0 | Descartada por madurez de complementos |
+
+**Por qué Capacitor y no React Native, en concreto:**
+- La herramienta de medición pasó por una ronda de usabilidad con pruebas en un teléfono real (A-92). Con Capacitor esas pantallas se conservan; con React Native se rehacen y hay que repetir la validación.
+- Las pruebas de aceptación de Codex (`tests/medicion-*.test.ts`, #60) y los e2e con Playwright siguen funcionando contra el mismo código web.
+- Lo que React Native hace mejor (animaciones nativas, listas muy largas) no es crítico aquí. Lo que sí es crítico (GPS con la pantalla apagada) Capacitor lo resuelve con un servicio en primer plano (§8).
+- Si algún día una pantalla concreta necesitara rendimiento nativo, Capacitor permite escribir esa parte en Kotlin sin abandonar el resto.
+
+---
+
+## 3. Arquitectura recomendada
+
+```text
+┌──────────────────────────── App Android (Capacitor) ────────────────────────────┐
+│  WebView (https://localhost, archivos dentro del APK, sin servidor remoto)       │
+│  ┌──────────────────────────── Interfaz React ────────────────────────────────┐ │
+│  │  Pantallas de medición (A-92) · después: cotizador · componentes comunes   │ │
+│  └───────────────────────────────┬────────────────────────────────────────────┘ │
+│  ┌───────────────── Núcleo puro (sin red, sin DOM, sin plataforma) ───────────┐ │
+│  │  src/engine · src/shared · src/shared/campo · lógica de src/medicion       │ │
+│  └───────────────────────────────┬────────────────────────────────────────────┘ │
+│  ┌──────────────── Puertos (interfaces TypeScript) ───────────────────────────┐ │
+│  │ Almacen · Archivos/Respaldo · Camara · LectorTexto · Ubicacion/Viaje       │ │
+│  │ Navegacion externa · Sesion/Auth · Red/Sincronizacion · Permisos           │ │
+│  └───────┬───────────────────────────────────────────────┬────────────────────┘ │
+│   Adaptadores web (navegador, pruebas)          Adaptadores Capacitor (Android/iOS)│
+│   IndexedDB, <input type=file>, canvas,         SQLite, Filesystem/Share, Camera,  │
+│   navigator.geolocation, window.open            ML Kit, servicio de ubicación,     │
+│                                                 AppLauncher, almacenamiento seguro │
+└───────────────────────────────────────────────────────────────────────────────────┘
+          │ (opcional, etapa A6, con autorización)         │ (opcional, cotizador)
+          ▼                                                 ▼
+   Supabase (Auth + Postgres con RLS)               Cloudflare Worker /api/route
+   respaldo y varios dispositivos                   (contador de presupuesto)
+```
+
+**Reglas de diseño:**
+1. **El núcleo no sabe en qué plataforma corre.** Nada de `@capacitor/*` dentro de `src/engine`, `src/shared` ni de la lógica de `src/medicion`. Se agrega una prueba de aislamiento como la que ya existe para la medición (`tests/medicion-aislamiento.test.ts`).
+2. **Una interfaz, dos adaptadores.** Cada función del teléfono se usa a través de un puerto con adaptador web y adaptador nativo, elegido al arrancar con `Capacitor.isNativePlatform()`. Así la web sigue funcionando (y probándose) y iOS reutiliza los mismos puertos.
+3. **Primero sin conexión.** La app no necesita red para ninguna función del MVP. La red solo sirve para sincronizar y, en el cotizador, para rutas.
+4. **Un repositorio, una compilación web.** Se agrega la carpeta `android/` que genera Capacitor y un `capacitor.config.ts`. La app web compilada por Vite (`dist-medicion/` hoy) es lo que se copia al APK. No se crea un segundo repositorio.
+5. **Las flags siguen apagadas por defecto.** El APK de pruebas se compila con la flag de medición encendida **solo** en esa compilación, igual que hoy el Worker privado.
+
+---
+
+## 4. Componentes reutilizables
+
+| Componente | Reutilización | Cambio necesario |
+|---|---|---|
+| Motor de costos (`src/engine`) y casos dorados 64/64 | 100 % | Ninguno |
+| Contratos y snapshot v3 (`src/shared`) | 100 % | Ninguno |
+| Contrato de campo de Codex (`src/shared/campo`) y paquete para la CLI de #55 | 100 % | Ninguno |
+| Lógica de medición A-89 (cálculos, presupuesto, repositorio inmutable, sellos, CSV) | ~100 % | Ninguno; el repositorio ya recibe un `Almacen` |
+| `Almacen` (IndexedDB) | Interfaz 100 % | Adaptador SQLite nativo en la etapa A3 (opcional en A1) |
+| `foto.ts` (recodificación que borra EXIF y GPS) | 100 % | Recibe la foto desde `@capacitor/camera` en vez de `<input type=file>` |
+| Respaldo e importación JSON, exportación CSV | Lógica 100 % | Guardar y compartir con `Filesystem` + `Share` en vez de descarga del navegador |
+| Pantallas de medición (A-92) y CSS | ~90 % | Márgenes de sistema (*edge-to-edge* de Android 15+), botón Atrás de Android, quitar el registro del service worker en nativo |
+| Service worker de medición | No se usa en nativo | Los archivos ya vienen en el APK; se conserva para la web |
+| Pantallas del cotizador (`src/web`) | ~85 % | Etapa 6; PDF y WhatsApp con complementos nativos |
+| Cuentas Supabase (`src/web/cloud`) | ~80 % | Almacenamiento de sesión seguro e inicio con Google nativo (§6) |
+| Enlace a Google Maps (`src/shared/mapsUrl.ts`) | 100 % | Se abre con `AppLauncher` |
+| Worker `/api/route` y contador | 100 % | CORS para el origen de la app (§6) |
+| Pruebas Vitest y e2e Playwright | ~100 % | Se agregan pruebas en emulador o teléfono para lo nativo |
+
+**Estimación:** se reutiliza cerca del 90 % del código existente. Lo nuevo son adaptadores (unas pocas centenas de líneas por función nativa) y la configuración Android. **ESTIMACIÓN**, sin medición de esfuerzo real.
+
+---
+
+## 5. Almacenamiento local, funcionamiento sin conexión y respaldos
+
+### 5.1 Dónde se guardan los datos
+
+| Opción | Ventajas | Límites | Uso propuesto |
+|---|---|---|---|
+| IndexedDB en el WebView (lo actual) | Cero cambios; el código y las pruebas ya existen | En Android vive en la carpeta privada de la app y solo se borra al desinstalar o con «Borrar datos». En iOS, WebKit puede expulsarlo con poco espacio | Etapas 1 y 2 |
+| SQLite nativo (`@capacitor-community/sqlite`, MIT) | Durable en Android e iOS, transacciones reales, consultas, cifrado opcional | Dependencia nueva; requiere adaptador y migraciones locales del esquema | Desde la etapa A3, detrás del mismo `Almacen` |
+| `@capacitor/preferences` | Simple | Solo pares clave-valor pequeños | Ajustes |
+| `@capacitor/filesystem` | Archivos grandes fuera de la base | — | Fotos y respaldos |
+
+**Fotos:** hoy se guardan como `Blob` en IndexedDB. En nativo conviene guardarlas como archivos en la carpeta privada de la app y conservar en la base solo la ruta y la huella. La recodificación que elimina EXIF y GPS se mantiene (D-3).
+
+### 5.2 Sin conexión
+
+- Todo el MVP funciona en modo avión: los archivos están en el APK y los datos en el teléfono.
+- Cuando exista sincronización (etapa A6), se usa una **bandeja de salida**: cada registro nuevo queda marcado como pendiente y se envía cuando hay red, con identificadores UUID generados en el teléfono y reintentos idempotentes.
+- Los registros sellados de la medición son **de solo agregar** (no se editan, se corrigen con un registro nuevo). Eso simplifica mucho la sincronización: no hay conflictos de edición, solo uniones.
+
+### 5.3 Respaldos (tres capas)
+
+1. **Respaldo manual que ya existe** (JSON con huella, importación atómica): en nativo se guarda en Descargas o se comparte con la hoja de Android (Drive, WhatsApp, correo). Disponible desde la etapa A2 (en A1 funciona como en la web).
+2. **Copia de seguridad de Android** (*Auto Backup* a la cuenta Google del usuario): gratis y automática, hasta 25 MB por app. Se configura qué carpetas entran con `dataExtractionRules`. **POR VALIDAR** en un teléfono real que incluya los datos del WebView o, desde la etapa A3, la base SQLite y las fotos. No reemplaza al respaldo manual.
+3. **Nube propia (Supabase)**, opcional y con cuenta: etapa A6, requiere autorizar migraciones y staging. Las fotos **no** suben por defecto.
+
+**Aviso para el usuario:** desinstalar la app borra los datos que no estén respaldados. La app debe recordar el último respaldo, como ya lo hace la pantalla Respaldo.
+
+---
+
+## 6. Compatibilidad con Supabase y Cloudflare
+
+### 6.1 Supabase
+
+- `@supabase/supabase-js` funciona igual dentro del WebView. RLS, migraciones y numeración atómica no cambian.
+- **Sesión:** en el navegador se guarda en `localStorage`. En nativo se recomienda un adaptador de almacenamiento propio sobre almacenamiento seguro (Keystore de Android) para que el *refresh token* no quede en texto plano.
+- **Inicio con Google en Android**, dos caminos gratuitos:
+  - **Nativo** (recomendado): Credential Manager de Android entrega un *ID token* de Google y la app llama a `supabase.auth.signInWithIdToken`. Requiere un cliente OAuth tipo Android con la huella SHA-1 de la llave de firma, además del cliente web que ya está pendiente (A-53).
+  - **Navegador del sistema con PKCE** y regreso a la app por enlace profundo. Más simple de configurar; la experiencia es menos fluida.
+- Crear esos clientes OAuth es una acción tuya en tu Google Cloud. No genera cargos, pero cae bajo «crear o conectar servicios» y queda para la etapa A6.
+- **No** se pone ninguna clave secreta en el APK: un APK se puede descompilar. Solo la clave publicable, igual que en la web.
+
+### 6.2 Cloudflare
+
+- El Worker `/api/route` y su contador siguen igual. La app nativa llama desde el origen `https://localhost` (esquema por defecto de Capacitor en Android), así que el Worker necesita **CORS** para ese origen. El origen se puede falsificar fuera de la app: el control de consumo sigue siendo el contador por cliente y origen de red, que ya existe.
+- El **Worker privado de medición** (`medicion-privada`) deja de ser necesario para quien use el APK. Mientras siga en acceso abierto temporal (A-94), conviene reactivar la contraseña cuando el APK esté disponible. Es una decisión tuya, no se hace ahora.
+- Google Routes real sigue **bloqueado**. La app no lo necesita para el MVP.
+
+---
+
+## 7. Cámara y reconocimiento de odómetro y boletas
+
+### 7.1 Cámara
+
+- `@capacitor/camera` (oficial, MIT) abre la cámara o la galería. En Android moderno el selector de fotos no requiere permiso de almacenamiento.
+- La foto pasa por la recodificación existente (`foto.ts`), que elimina EXIF, GPS y modelo del equipo.
+
+### 7.2 Reconocimiento de texto en el teléfono (sin nube)
+
+- **Google ML Kit Text Recognition v2**: corre en el teléfono, sin red y sin costo. El modelo latino puede ir dentro del APK (unos MB más) o descargarse con Play Services.
+- Complementos para Capacitor: existen opciones comunitarias (por ejemplo, `@pantrist/capacitor-plugin-ml-kit-text-recognition`) y de Capawesome. **POR VALIDAR** licencia (algunos paquetes de Capawesome son solo para patrocinadores), mantenimiento y compatibilidad con Capacitor 8. Si ninguno sirve, un complemento propio en Kotlin que envuelva ML Kit es pequeño.
+- OCR en la nube (Google Vision, AWS, etc.): **descartado** por costo, privacidad y dependencia de red.
+
+### 7.3 Odómetro y TRIP
+
+- Los tableros con dígitos de segmentos o LCD se leen con errores frecuentes. Por eso el número leído **solo se propone**: el usuario siempre confirma o corrige antes de guardar.
+- Procedencia: se propone una marca nueva, «leído de foto, confirmado por el usuario», distinta de «escrito a mano». Cambia el contrato de procedencia y los paquetes de Codex: **requiere decisión** (D-AND-5) y coordinación con Codex.
+- Ayudas simples antes del OCR: recorte guiado sobre el número, filtro por cantidad de dígitos y comparación con la lectura anterior (no puede bajar).
+
+### 7.4 Boletas de combustible
+
+- **Hipótesis POR VALIDAR:** las boletas electrónicas chilenas traen un código de barras PDF417 (timbre electrónico) que contiene, entre otros, RUT del emisor, folio, fecha y monto total. ML Kit Barcode Scanning (gratis, en el teléfono) lee PDF417. Si se confirma, el monto y la fecha se leerían sin OCR y con mucha mayor fiabilidad.
+- Los **litros y el precio por litro** probablemente no vienen en el timbre: se leerían por OCR del cuerpo de la boleta o se escribirían a mano.
+- Confirmar qué trae el timbre, si aplica a boletas de estaciones de servicio y qué restricciones de privacidad tiene el RUT es **investigación de dominio**: corresponde a un encargo de Deep Research mediante GPT antes de implementar.
+- Las fotos y los datos de boletas no salen del teléfono por defecto.
+
+---
+
+## 8. GPS durante viajes y en segundo plano
+
+### 8.1 Modelo recomendado: «viaje activo» con servicio en primer plano
+
+- El usuario toca «Iniciar viaje». La app arranca un **servicio en primer plano de tipo `location`** con una notificación fija («Viaje en curso · 12,4 km»). El GPS sigue registrando con la pantalla apagada o con otra app abierta (Maps, Waze). Al tocar «Terminar viaje» se detiene.
+- Como el servicio se inicia mientras la app está visible, basta el permiso de ubicación **«mientras se usa la app»**. **No** se pide `ACCESS_BACKGROUND_LOCATION` («permitir siempre»), que en Play exige una declaración especial y un video, y que asusta al usuario.
+- Permisos en el manifiesto: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` (obligatorio desde Android 14) y `POST_NOTIFICATIONS` (Android 13+).
+
+### 8.2 Complemento
+
+| Opción | Licencia y costo | Comentario |
+|---|---|---|
+| `@capacitor-community/background-geolocation` | MIT, gratis | Usa servicio en primer plano. **POR VALIDAR** compatibilidad con Capacitor 8 y mantenimiento |
+| Complemento propio en Kotlin (FusedLocationProvider + servicio) | Gratis | Control total, más trabajo; es la salida si el comunitario falla |
+| Transistorsoft | **De pago** para compilaciones de lanzamiento en Android | Descartado (sin servicios de pago) |
+| Capawesome Background Geolocation | Patrocinio | Descartado salvo autorización |
+| `@capacitor/geolocation` (oficial) | MIT | Solo con la app visible; sirve para «ubicación actual», no para viajes |
+
+### 8.3 Qué hace la app con el GPS
+
+- Calcula **km recorridos por GPS** (suma de tramos con filtro de precisión y de saltos) y tiempos en movimiento y detenido.
+- **No reemplaza al odómetro:** es otra fuente con su propia clase de procedencia («medido por GPS»). La comparación GPS frente a odómetro es justamente un dato útil para la validación 0B. Es la «Fase 4 · GPS opcional» de la [hoja de ruta](08-hoja-de-ruta.md), adelantada si lo autorizas.
+- **Privacidad:** la traza queda en el teléfono. Por defecto se guarda solo el resumen (km, minutos, inicio y fin redondeados) y la traza completa se descarta al cerrar el viaje, salvo que el usuario elija conservarla. Nada se exporta con coordenadas sin aviso.
+- **Batería y fabricantes:** algunas marcas (Xiaomi, Huawei, Samsung con ahorro agresivo) cierran servicios en segundo plano. Hay que probar en teléfonos reales y guiar al usuario para excluir la app del ahorro de batería. **RIESGO** principal de esta función.
+
+---
+
+## 9. Integración con Google Maps y Waze
+
+Sin SDK, sin clave y sin costo, coherente con A-35 (sin mapa integrado):
+
+| Destino | Cómo se abre | Notas |
+|---|---|---|
+| Google Maps, ruta con paradas | URL universal `https://www.google.com/maps/dir/?api=1&origin=…&destination=…&waypoints=…` (ya existe en `src/shared/mapsUrl.ts`) | Android la abre en la app de Maps si está instalada |
+| Google Maps, navegación directa | `google.navigation:q=<destino>` | Solo Android; empieza a guiar de inmediato |
+| Waze | `https://waze.com/ul?q=<dirección>&navigate=yes` o `?ll=<lat>,<lng>&navigate=yes` | **Waze no acepta paradas intermedias**: se navega a la próxima parada |
+
+- Se abren con `@capacitor/app-launcher`. En Android 11+ hay que declarar en el manifiesto (`<queries>`) qué apps se consultan para saber si están instaladas.
+- Combinado con el §8: el usuario inicia el viaje en la app, salta a Maps o Waze para navegar, y el GPS de la app sigue midiendo en segundo plano.
+- La ruta que muestre Maps o Waze puede diferir de la usada en el cálculo (el aviso actual se mantiene).
+
+---
+
+## 10. Seguridad, autenticación y permisos
+
+### 10.1 Permisos, pedidos solo cuando se necesitan
+
+| Permiso | Cuándo se pide | Si se niega |
+|---|---|---|
+| Cámara | Al tocar «Fotografiar tablero/boleta» | Se escribe a mano |
+| Ubicación precisa (mientras se usa) | Al tocar «Iniciar viaje con GPS» | Viaje sin GPS (como hoy, con odómetro) |
+| Notificaciones | Al iniciar el primer viaje con GPS | El servicio funciona igual; Android oculta la notificación |
+| Almacenamiento | **No se pide**: Filesystem y Share usan carpetas propias y el selector del sistema | — |
+| Internet | Declarado; no se usa en el MVP salvo la sincronización futura | — |
+
+Cada pedido va precedido de una pantalla corta que explica para qué, en lenguaje simple (criterio A-92).
+
+### 10.2 Seguridad de la app
+
+- **Sin secretos en el APK** (se puede descompilar). Solo claves publicables y RLS.
+- **Llave de firma:** la crea y guarda el propietario, con copia de seguridad cifrada fuera del repositorio. Si se pierde, no se pueden publicar actualizaciones de la misma app. Nunca va al repositorio público ni a un chat.
+- Compilación de lanzamiento con depuración del WebView apagada, tráfico sin cifrar prohibido (`usesCleartextTraffic=false`) y CSP como la actual (`connect-src` limitado).
+- Sesión en almacenamiento seguro (Keystore). Bloqueo con huella o PIN del teléfono: opcional en una etapa posterior.
+- Datos en reposo: Android cifra el almacenamiento por defecto. SQLite cifrado (SQLCipher) es opcional: se recomienda solo si se guardan datos sensibles adicionales.
+- Enlaces profundos: un esquema propio (`app.<nombre>://`) no requiere dominio. Los *App Links* verificados requieren publicar `assetlinks.json` en un dominio propio, que aún no existe (#13).
+
+### 10.3 Autenticación
+
+- El MVP **no necesita cuenta**: todo es local, como la herramienta actual.
+- Las cuentas llegan en la etapa A6, con Google nativo (§6.1) y la misma base Supabase.
+
+---
+
+## 11. Generación de APK para pruebas privadas gratuitas
+
+### 11.1 Cómo se compila
+
+- Con el SDK de Android (gratis) y Gradle: `npx cap sync android` y luego `./gradlew assembleRelease` (o `assembleDebug` para la primera prueba). Se puede hacer en tu PC con Android Studio o en un entorno de agente con el SDK instalado (**POR VALIDAR** que la red del entorno permita descargar el SDK y las dependencias de Gradle).
+- Un APK firmado con **tu** llave es lo que se reparte. Un APK *debug* sirve para la primera prueba tuya.
+
+### 11.2 Cómo se reparte, sin costo
+
+| Vía | Costo | Ventajas | Cuidados |
+|---|---|---|---|
+| **Enlace privado** (Drive u otro) a testers conocidos, instalando «de fuentes desconocidas» | $0 | Inmediato, sin cuentas nuevas | Ver §11.3 desde 2027 |
+| GitHub Actions en este repositorio | $0 (repositorio público) | Compilación reproducible | **El repositorio es público:** los artefactos los puede descargar cualquier usuario de GitHub con sesión. La llave iría como secreto del repositorio. No se recomienda para APK privados |
+| Firebase App Distribution | $0 | Invitaciones por correo, avisos de versión | Es un servicio nuevo: requiere tu autorización y tu cuenta |
+| Google Play, prueba interna | **US$25** pago único | Instalación desde Play, actualizaciones automáticas | No es gratis. Para pasar a producción, las cuentas personales nuevas exigen una prueba cerrada con **12 testers durante 14 días seguidos** |
+
+### 11.3 Verificación de desarrolladores de Android (cambio de 2026-2027)
+
+Según la documentación oficial de Google (§18), consultada el 29-11-2026:
+- Desde el 30-09-2026, los teléfonos Android certificados en Brasil, Indonesia, Singapur y Tailandia solo instalan apps de desarrolladores verificados. **El despliegue global comienza en enero de 2027** y se extiende gradualmente a todos los países y a todas las fuentes de instalación durante varios meses. Chile no tiene una fecha propia publicada: queda en la expansión global.
+- Existe una **cuenta de distribución limitada, gratuita y sin documento de identidad**, para estudiantes y aficionados, que permite repartir apps a **hasta 50 dispositivos autorizados** (la guía antigua decía 20; el anuncio del 19-11-2026 lo amplió). La cuenta completa cuesta **US$25**.
+- La instalación por **ADB** (cable y modo desarrollador) sigue funcionando sin verificación, y existe un «flujo avanzado» para usuarios expertos que aceptan el riesgo (con una espera única de un día).
+
+**Consecuencia:** para pruebas privadas en 2026 basta un enlace privado. Antes de que la verificación llegue a Chile en 2027, conviene registrar la **cuenta gratuita de distribución limitada** a tu nombre (D-AND-4). Crearla es «crear una cuenta» y requiere tu autorización.
+
+---
+
+## 12. Compatibilidad futura con iOS y web
+
+- **Web:** la misma compilación de Vite sigue sirviendo la web. Los adaptadores web de cada puerto mantienen todo funcionando en el navegador y en las pruebas e2e actuales.
+- **iOS:** Capacitor genera el proyecto `ios/` con los mismos complementos (cámara, Filesystem, SQLite, AppLauncher; ML Kit también existe para iOS). Diferencias a prever:
+  - GPS en segundo plano en iOS usa el modo *background location* con reglas propias de la App Store;
+  - WebKit puede expulsar IndexedDB: por eso SQLite desde la etapa A3;
+  - compilar exige macOS (un Mac o los equipos macOS de GitHub Actions, gratuitos en repositorios públicos) y probar en TestFlight exige la cuenta de Apple (**US$99 al año**). Nada de eso se pide ahora.
+- Regla para no cerrar puertas: ninguna función se implementa solo en Kotlin si existe un camino equivalente para iOS. Cada complemento elegido debe soportar Android **e** iOS.
+
+---
+
+## 13. Riesgos
+
+| Riesgo | Probabilidad | Impacto | Mitigación |
+|---|---|---|---|
+| Fabricantes que cierran el servicio de GPS en segundo plano | Alta | Alto (viajes con km incompletos) | Servicio en primer plano, guía de exclusión de ahorro de batería, pruebas en 2-3 marcas, odómetro siempre como respaldo |
+| Complementos comunitarios sin mantenimiento o incompatibles con Capacitor 8 | Media | Medio | Elegir solo complementos con soporte Android e iOS; complemento propio en Kotlin como salida; fijar versiones exactas |
+| OCR de tableros poco fiable | Alta | Bajo (siempre se confirma) | Solo propone; recorte guiado; validación contra la lectura anterior |
+| Pérdida de datos al desinstalar o cambiar de teléfono | Media | Alto | Respaldo manual visible, Auto Backup, recordatorio de respaldo; nube en la etapa A6 |
+| Pérdida de la llave de firma | Baja | Alto (no se puede actualizar la app) | La custodia el propietario, con copia cifrada en dos lugares |
+| Verificación de desarrolladores en 2027 bloquea la instalación de APK | Alta (es un cambio anunciado) | Medio | Cuenta gratuita de distribución limitada antes de 2027; ADB para pruebas propias |
+| APK filtrado por publicarlo en un lugar público (artefactos de GitHub) | Media | Medio | No usar artefactos del repositorio público para APK privados |
+| Divergencia entre la web y Android | Media | Medio | Puertos con adaptadores; la misma suite de pruebas para ambos; prueba de aislamiento del núcleo |
+| Contradicción con A-49 (paridad teléfono y PC) | Segura | Bajo | La directiva A-95 suspende funciones web nuevas; A-49 se mantiene para lo existente. Confirmar (D-AND-7) |
+| Políticas de Play para ubicación si algún día se publica | Media | Medio | No pedir ubicación «siempre»; servicio en primer plano iniciado por el usuario |
+| Privacidad de trazas GPS y boletas (RUT) | Media | Alto | Datos solo en el teléfono, resumen por defecto, fotos nunca exportadas; aviso de privacidad (#17) antes de cualquier distribución amplia |
+
+---
+
+## 14. Dependencias (ninguna instalada)
+
+| Dependencia | Etapa (§15) | Licencia | Costo | Para qué |
+|---|---|---|---|---|
+| `@capacitor/core`, `@capacitor/cli`, `@capacitor/android` (8.x) | 1 | MIT | $0 | Base de la app |
+| Android SDK, Gradle, JDK 21 | 1 | Gratis (Google / Apache) | $0 | Compilar el APK |
+| `@capacitor/app` | 1 | MIT | $0 | Botón Atrás, ciclo de vida |
+| `@capacitor/filesystem`, `@capacitor/share` | 2 | MIT | $0 | Respaldos y CSV |
+| `@capacitor/app-launcher` | 2 | MIT | $0 | Abrir Maps y Waze |
+| `@capacitor/camera` | 4 | MIT | $0 | Fotos |
+| ML Kit Text Recognition v2 y Barcode Scanning (con su complemento) | 4 | Términos de ML Kit (gratis) | $0 | OCR y PDF417 en el teléfono |
+| `@capacitor-community/background-geolocation` o complemento propio | 5 | MIT | $0 | GPS en viaje |
+| `@capacitor/local-notifications` (si hace falta) | 5 | MIT | $0 | Avisos |
+| `@capacitor-community/sqlite` | 3 | MIT | $0 | Base local durable |
+| Almacenamiento seguro (complemento de Keystore) | 6 | Por elegir (MIT) | $0 | Sesión |
+| Credential Manager (inicio con Google) | 6 | Gratis | $0 | Cuentas |
+
+Cada dependencia se justifica en su etapa (AGENTS.md §6.3), con versión exacta fijada.
+
+---
+
+## 15. Plan de migración por etapas (cada una con puerta de aprobación)
+
+Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudflare ni la app comercial.
+
+| Etapa | Qué entrega | Aceptación | Autorización necesaria | Costo |
+|---|---|---|---|---|
+| **A0 · Decisiones** | Respuestas a D-AND-1 a D-AND-7 (§16); auditoría de GPT de este documento | Decisiones registradas en #43 y docs/07 | Tuya | $0 |
+| **A1 · Esqueleto Android** | Capacitor 8 en el repositorio, carpeta `android/`, la herramienta de medición **tal cual** dentro del APK, botón Atrás y márgenes de sistema. APK *debug* para ti | Abre en modo avión; alta, viaje, recarga, historial y respaldo funcionan igual que en la web; pruebas existentes en verde; prueba de aislamiento del núcleo | Instalar dependencias y crear la carpeta `android/` | $0 |
+| **A2 · Plataforma y respaldos** | Puertos con adaptadores web y nativo; respaldo y CSV con Filesystem/Share; abrir Maps y Waze; APK firmado con tu llave | Respaldo exportado e importado entre dos teléfonos; Waze y Maps abren con el destino | Crear la llave de firma (la creas tú) | $0 |
+| **A3 · Base local durable** | Adaptador SQLite para `Almacen`, migración automática desde IndexedDB, fotos como archivos, Auto Backup configurado | Los datos sobreviven a la actualización del APK; migración probada con datos de A1; Auto Backup verificado | Tuya | $0 |
+| **A4 · Cámara y lectura** | Cámara nativa; OCR del odómetro que propone el número; lectura del PDF417 de boletas si Deep Research lo confirma | El número propuesto nunca se guarda sin confirmación; procedencia nueva acordada con Codex | Tuya + encargo de Deep Research (boletas) + cambio de contrato de procedencia (D-AND-5) | $0 |
+| **A5 · GPS en viaje** | Servicio en primer plano, km por GPS junto al odómetro, resumen privado | Viaje de prueba con pantalla apagada y Waze abierto en 2-3 marcas; diferencia GPS/odómetro registrada | Tuya (adelanta la Fase 4 de la hoja de ruta) | $0 |
+| **A6 · Cuentas y sincronización** | Inicio con Google nativo, sesión segura, bandeja de salida hacia Supabase | Pruebas de RLS con la app; sin datos de un usuario en otro | Clientes OAuth (tuyos), migraciones y staging (A-59 o nueva) | $0 en planes gratuitos |
+| **A7 · Cotizador en la app** | Pantallas del cotizador, PDF y WhatsApp nativos, `/api/route` con CORS | Flujo completo del cotizador en el teléfono | Tuya; Google Routes real sigue aparte | $0 |
+| **A8 · Distribución ampliada / iOS** | Cuenta de distribución limitada o Play; proyecto iOS | Según el canal elegido | Tuya; Play US$25, Apple US$99/año | Según canal |
+
+**Orden recomendado:** A0 → A1 → A2 (primer APK firmado para testers) → A3 → A5 → A4 → A6 → A7 → A8. El GPS va antes que la cámara porque responde a la pregunta central de A-85 (cuánto cuesta realmente cada viaje) y la cámara solo ahorra escritura.
+
+**Reparto sugerido (A-86):** Claude, la arquitectura, los puertos, Capacitor y las integraciones; Codex, las pruebas de aceptación, la CI de Android y la revisión independiente; GPT, la auditoría de cada puerta; Deep Research, el contenido de las boletas.
+
+---
+
+## 16. Decisiones pendientes del propietario
+
+| ID | Pregunta | Recomendación |
+|---|---|---|
+| D-AND-1 | ¿Qué app es el MVP Android? | La herramienta de medición de #57 primero; el cotizador en A7 |
+| D-AND-2 | ¿Aprobar Capacitor como base de la app móvil? | Sí |
+| D-AND-3 | ¿Dónde se compila el APK? | Tu PC con Android Studio o un entorno de agente con el SDK; no en artefactos del repositorio público |
+| D-AND-4 | ¿Registrar la cuenta gratuita de distribución limitada de Android antes de 2027? | Sí, cuando haya un APK firmado (A2) |
+| D-AND-5 | ¿Agregar la procedencia «leído de foto, confirmado por el usuario» y «medido por GPS»? | Sí, coordinado con Codex antes de A4/A5 |
+| D-AND-6 | ¿Qué hacer con el Worker de medición en acceso abierto (A-94) cuando exista el APK? | Reactivar la contraseña |
+| D-AND-7 | ¿A-49 (paridad teléfono y PC) queda en pausa para funciones nuevas mientras dure el MVP Android? | Sí: la web conserva lo existente y recibe lo nuevo gracias a los adaptadores, sin pulido de escritorio |
+
+---
+
+## 17. Qué no se hizo
+
+- No se instaló ninguna dependencia ni se creó la carpeta `android/`.
+- No se modificó código, fórmulas, IVA ni márgenes.
+- No se tocó Supabase, Cloudflare, `main` ni el PR #34.
+- No se crearon cuentas (Play, Android Developer Console, Firebase, Apple) ni clientes OAuth.
+- No se generó ni publicó ningún APK.
+
+---
+
+## 18. Fuentes técnicas consultadas (29-11-2026, hora de Chile)
+
+- Capacitor: [actualización a 8.0](https://capacitorjs.com/docs/updating/plugins/8-0), [SDK de destino en Android](https://capacitorjs.com/docs/android/setting-target-sdk), [política de soporte](https://capacitorjs.com/docs/next/main/reference/support-policy).
+- Verificación de desarrolladores de Android: [anuncio del 19-03-2026](https://android-developers.googleblog.com/2026/03/android-developer-verification.html), [despliegue a todos los desarrolladores](https://developer.android.com/blog/posts/android-developer-verification-rolling-out-to-all-developers-on-play-console-and-android-developer-console), [anuncio de 2027 (19-11-2026)](https://developer.android.com/blog/posts/android-developer-verification-2027), [guía y regiones](https://developer.android.com/developer-verification/guides#locations), [ayuda de Android Developer Console](https://support.google.com/android-developer-console/answer/16561738).
+- Play: [requisito de prueba cerrada para cuentas personales nuevas](https://support.google.com/googleplay/android-developer/answer/14151465).
+- Servicios en primer plano: [tipos obligatorios desde Android 14](https://developer.android.com/about/versions/14/changes/fgs-types-required), [tipos de servicio](https://developer.android.com/develop/background-work/services/fgs/service-types).
+- GPS en Capacitor: [@capacitor-community/background-geolocation](https://www.github.com/capacitor-community/background-geolocation), [Capawesome Background Geolocation](https://capawesome.io/docs/sdks/capacitor/background-geolocation/).
+- ML Kit: [reconocimiento de texto v2 en Android](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), [complemento comunitario](https://github.com/Pantrist-dev/capacitor-plugin-ml-kit-text-recognition), [Capawesome Text Recognition](https://capawesome.io/docs/sdks/capacitor/mlkit/text-recognition/).
+- Supabase: [inicio de sesión con Google (incluye nativo)](https://supabase.com/docs/guides/auth/social-login/auth-google); Android: [Sign in with Google con Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation).

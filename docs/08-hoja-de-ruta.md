@@ -6,6 +6,8 @@
 
 > **Seguimiento 26-11-2026:** [consolidación de primera ronda de fase 0](27-consolidacion-fase-0.md): #20 bloqueado para integración, A-87 aceptada documentalmente, #55 pendiente de correcciones y regresión. Objetivo económico 10 % acordado; protocolo y próximos trabajos propuestos. Las puertas vigentes no cambian.
 
+> **Prioridad vigente desde el 29-11-2026 (A-95): MVP Android primero.** Las funciones web nuevas quedan suspendidas; lo hecho se conserva. El plan de migración por etapas A0–A8 está en [35 §15](35-arquitectura-android.md#15-plan-de-migración-por-etapas-cada-una-con-puerta-de-aprobación) (**PROPUESTO**). La «Fase 4 · GPS opcional» de abajo se adelantaría en la etapa A5 si el propietario lo autoriza. Las fases siguientes se conservan como referencia.
+
 ## Fases y puertas de aprobación (A-84, revisada por A-85)
 
 Decisiones y reglas obligatorias: [07 · A-84 y A-85](07-decisiones.md). Fechas en **hora de Chile**.
