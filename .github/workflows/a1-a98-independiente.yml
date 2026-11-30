@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 52a01f6ff638abd791854794bff5c5ddb35ffe5c
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -48,6 +48,43 @@ jobs:
         run: |
           bash scripts/ci-medicion/local.sh env VITE_FF_MEDICION=1 npm run build:medicion
           bash scripts/ci-medicion/local.sh bash scripts/ci-medicion/navegador.sh
+      - name: Cotejo externo de H1 H2 H3 y paridad en Chromium de escritorio
+        run: |
+          set -euo pipefail
+          VITE_FF_MEDICION=1 VITE_ENSAYO_A89=1 npm run build:medicion
+          python3 -m http.server 5197 --bind 127.0.0.1 --directory dist-medicion > "$RUNNER_TEMP/http.log" 2>&1 & srv=$!
+          NODE_PATH="$RUNNER_TEMP/qa-navegador/node_modules" node - <<'JS' &
+          const {chromium}=require('playwright');
+          (async()=>{
+            const b=await chromium.launch({args:['--remote-debugging-port=9222']});
+            const p=await b.newPage();
+            await p.goto('http://127.0.0.1:5197/ensayo-a89.html');
+            await p.waitForFunction(()=>!!window.__ensayoA89);
+            require('node:fs').writeFileSync(process.env.RUNNER_TEMP+'/cdp-listo','ok');
+            await new Promise(resolve=>b.once('disconnected',resolve));
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          browser=$!
+          trap 'kill "$browser" "$srv" 2>/dev/null || true' EXIT
+          for i in {1..30}; do test -f "$RUNNER_TEMP/cdp-listo" && break; sleep 1; done
+          test -f "$RUNNER_TEMP/cdp-listo"
+          export A1_EVIDENCIA="$RUNNER_TEMP/historicos-a1.json"
+          python3 docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const digest=s=>createHash('sha256').update(s).digest('hex');
+          const rows=JSON.parse(fs.readFileSync(process.env.A1_EVIDENCIA)).historicos;
+          const fixtures=JSON.parse(fs.readFileSync('docs/casos-dorados-a89/historicos-y-cambio.json')).historicos;
+          assert.equal(rows.length,3); assert.equal(new Set(rows.map(r=>r.archivo)).size,3);
+          for(const [i,{archivo,host,enWebView:v}] of rows.entries()){
+            const raw=JSON.stringify(fixtures[i].entrada,null,1);
+            const wrapped=JSON.stringify([{id:'historico',internal:fixtures[i].entrada}],null,1);
+            assert.equal(host,digest(raw)); assert.equal(host,v.recibido); assert.equal(digest(wrapped),v.antes); assert.equal(v.antes,v.despues); assert.equal(v.escrituras,0);
+            console.log(archivo,'SHA256 recibido',host,'antes y después',v.antes,'escrituras',v.escrituras);
+          }
+          JS
   regresion:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
@@ -55,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 52a01f6ff638abd791854794bff5c5ddb35ffe5c
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -126,7 +163,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 52a01f6ff638abd791854794bff5c5ddb35ffe5c
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -162,7 +199,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 52a01f6ff638abd791854794bff5c5ddb35ffe5c
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -246,7 +283,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 52a01f6ff638abd791854794bff5c5ddb35ffe5c
+          ref: 25140001f002e0882bdd905808557f17f4af7ae6
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
