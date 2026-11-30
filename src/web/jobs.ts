@@ -219,7 +219,7 @@ function snapshotModal(s: SessionState, computation: RouteComputation, keep: {km
     ...raw, schemaVersion: 4, engineVersion, formulaVersion: engineVersion,
     vehicle: raw.vehicle ? {...raw.vehicle, wearPerKm: parametros.wearPerKm?.valor ?? null,
       adjusted: raw.vehicle.adjusted.filter(k => k !== 'wearPerKm' || parametros.wearPerKm !== undefined)} : null,
-    costEstimate: costo.value, costType: costo.type, suggestedPrice: modal.medidas.sugerido.value,
+    costEstimate: costo.value, costType: costo.type, missing: costo.missing, suggestedPrice: modal.medidas.sugerido.value,
     economia: {...e, versiones: {...e.versiones, motor:engineVersion, formulas:engineVersion}, parametros,
       modalidad:s.modalidad, estadoPartidas:modal.cobertura, exclusiones, composicion},
   });

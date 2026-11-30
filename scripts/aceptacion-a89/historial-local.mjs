@@ -17,6 +17,7 @@ const original = JSON.stringify(trabajos, null, 1);
 
 // Instrumentar las funciones que consume React. Cada envoltorio delega en la función original.
 const observaciones = {
+  '/src/engine/modalidad.ts': ['calcularModalidad', 'if (globalThis.auditoria?.activa) globalThis.auditoria.calculos++;'],
   '/src/engine/measures.ts': ['computeMeasures', 'if (globalThis.auditoria?.activa) globalThis.auditoria.calculos++;'],
   '/src/shared/snapshot.ts': ['readSnapshot', `if (globalThis.auditoria?.activa && resultado.ok) {
     const { sourceVersion, view } = resultado;
@@ -85,7 +86,7 @@ try {
     assert.equal(await pagina.evaluate(k => localStorage.getItem(k), clave), original);
     const final = await pagina.evaluate(() => globalThis.auditoria);
     assert.deepEqual([final.escrituras, final.calculos], [0, 0]);
-    assert.equal(instrumentados.size, 2);
+    assert.equal(instrumentados.size, 3);
     assert.deepEqual(errores, []);
     await context.close();
     console.log(nombre + ': 3 históricos, cero escrituras y cero recálculos');

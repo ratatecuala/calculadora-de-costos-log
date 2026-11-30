@@ -75,12 +75,12 @@ export async function abrirHistorico(archivo) {
 export function iniciarSesion(inicial, caso, comunes) {
   const q=new ses.QuoteSession({requestRoute(){throw Error('Solo entrada manual');}},{modalidad:modo(inicial.modo)});
   const [num,den]=inicial.horas.split('/').map(Number);
-  const horas=num/den;
-  q.setInputs({origin:'A',destination:'B'});
+  const minutos=num*60/den;
+  q.setInputs({origin:'Punto ficticio A',destination:'Punto ficticio B'});
   q.useManual();
-  q.setLegOverride('habitual',0,{km:1,minutes:num*60/den});
+  q.setLegOverride('habitual',0,{km:1,minutes:minutos});
   q.setParams({kmPerL:1,fuelPricePerL:comunes.combustibleCLP,helpers:1,helperFee:comunes.ayudanteCLP,loadMinutes:0,
-    wearPerKm:entrada(caso.W)[1],fixedPerHour:inicial.fixedPerHour,ownerPerHour:entrada(caso.R)[1]/horas,
+    wearPerKm:entrada(caso.W)[1],fixedPerHour:inicial.fixedPerHour,ownerPerHour:entrada(caso.R)[1]*den/num,
     tolls:entrada(caso.peajes)[1],otherCosts:entrada(caso.otros)[1]});
   for(const [k,id] of Object.entries(ids)) {
     const [estado]=entrada(caso[k]);
