@@ -358,7 +358,7 @@ Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudfla
 | Etapa | Qué entrega | Aceptación | Autorización necesaria | Costo |
 |---|---|---|---|---|
 | **A0 · Decisiones** | Respuestas a D-AND-1 a D-AND-7 (§16); condiciones de Codex (§19); auditoría de GPT de este documento | Decisiones registradas en #43 y docs/07; referencia del motor fijada en #65 `3dfd932`; matriz de pruebas y seguridad de Codex conciliada | Tuya | $0 |
-| **A1 · Esqueleto Android** | Capacitor 8 en el repositorio, carpeta `android/`, la herramienta de medición **tal cual** dentro del APK, botón Atrás y márgenes de sistema. APK *debug* para ti, **solo con datos ficticios** hasta probar la recuperación | Compilación *debug* reproducible; abre en modo avión; alta, viaje, recarga, historial y respaldo funcionan igual que en la web; pruebas existentes en verde; prueba de aislamiento del núcleo | Instalar dependencias y crear la carpeta `android/` | $0 |
+| **A1 · Esqueleto Android** | Capacitor 8 en el repositorio, carpeta `android/`, la herramienta de medición **tal cual** dentro del APK, botón Atrás y márgenes de sistema. APK *debug* para ti, **solo con datos ficticios** hasta probar la recuperación | Criterios de §20.1b; compilación *debug* reproducible; abre en modo avión; alta, viaje, recarga, historial y respaldo funcionan igual que en la web; pruebas existentes en verde; prueba de aislamiento del núcleo | Instalar dependencias y crear la carpeta `android/` | $0 |
 | **A2 · Plataforma y respaldos** | Puertos con adaptadores web y nativo; respaldo portable y CSV con Filesystem/Share; abrir Maps y Waze; APK firmado con tu llave (**candidato privado**: firmarlo no autoriza compartirlo) | Respaldo exportado e importado entre dos teléfonos sin el Keystore original; hash y certificado comprobados; Waze y Maps abren con el destino | Crear la llave de firma (la creas tú) | $0 |
 | **A3 · Base local durable** | Adaptador SQLite para `Almacen`, migración desde IndexedDB con transacción y reversión, fotos como archivos, exclusiones de Auto Backup/D2D, cifrado explícito de lo sensible | Los datos sobreviven a la actualización del APK; migración probada (seis colecciones, sellos, respaldos v1/v2); exclusiones probadas en otro equipo. **Antes de migrar datos reales:** puente de anónimos, diferidos e idempotencia resueltos | Tuya | $0 |
 | **A4 · Cámara y lectura** | Cámara nativa; OCR del odómetro que propone el número; lectura del PDF417 de boletas si Deep Research lo confirma | El número propuesto nunca se guarda sin confirmación; procedencia nueva acordada con Codex | Tuya + encargo de Deep Research (boletas) + cambio de contrato de procedencia (D-AND-5) | $0 |
@@ -447,6 +447,14 @@ GPT revisó este documento en `83878eb`, la matriz de Codex (§19.5), su expedie
 - Bases exactas para A1: **#57 `751b718`**, **#65 `3dfd932`** y **#34 `60d7fc6`**. La integración se diseña **sin fusionar** esos PR (rama de trabajo propia que los combina para el APK).
 - La evidencia del **motor real empaquetado** (los 23 escenarios de #65 ejecutados dentro del APK) es obligatoria; el presupuesto de la herramienta de medición no se da por equivalente.
 - Paquetes y almacenes privados de la medición **separados** del comercial, como hoy (`medicion.v1` frente al almacenamiento del cotizador).
+
+### 20.1b Criterios de evidencia de A1 (acta de coordinación)
+
+Acordado en la [revisión de coordinación sobre `9cd99de`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7267036748); se aplica junto con §15 A1:
+- El paquete privado de medición ejecuta el **motor inalterado de #65** mediante instrumentación de ensayo en **ese mismo artefacto y runtime**; los resultados esperados de #59/#61 quedan **fuera del teléfono** y se comparan afuera. La interfaz comercial permanece apagada.
+- Se distingue la **restauración de un JSON ficticio en instalación limpia** (A1) de la **portabilidad cifrada** (A2/A3), que debe estar probada antes de usar datos reales.
+- El mínimo de WebView se declara **por proveedor y versión exacta**, tras reproducirlo en el equipo mínimo y en uno actualizado. Mientras falte un equipo, el resultado físico queda **pendiente**.
+- D-AND y la autorización de programación siguen siendo decisiones del propietario.
 
 ### 20.2 Versiones mínimas
 - Propuesta para la primera evaluación: **minSdk 29 (Android 10)**, **targetSdk y compileSdk 36**. Que Play exija target 36 no fija el Android mínimo.
