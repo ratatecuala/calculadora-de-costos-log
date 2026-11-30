@@ -2,7 +2,7 @@
 
 Base comercial #34 en `a37243d`. El propietario autorizó esta implementación aislada el 29 de noviembre de 2026 (Chile). La [coordinación con Claude](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7265235565) delimita las ramas. El plan y los casos de #61 se mantienen en [la carpeta de aceptación](casos-dorados-a89/plan-implementacion.md).
 
-Una sesión nueva de ensayo utiliza la modalidad simplificada. La detallada incorpora los fijos. La cobertura identifica los ceros iniciales, declarados y comprobados, los desconocidos, lo que no aplica y las exclusiones. La sesión conserva datos al cambiar de modalidad y solicita reconfirmar el precio. El historial lee las versiones previas en su forma original. Las emisiones experimentales locales sin integración de carga usan v4. El cliente recibe el documento con su lista de campos permitidos. La activación en el build exige `VITE_FF_MODALIDADES_A89=1`. Los despliegues y cambios de base de datos quedan fuera de esta ronda.
+Una sesión nueva de ensayo utiliza la modalidad simplificada. La detallada incorpora los fijos. La cobertura identifica los ceros iniciales, declarados y comprobados, los desconocidos, lo que no aplica y las exclusiones. La sesión conserva datos al cambiar de modalidad y solicita reconfirmar el precio. El tipo de modalidad se importa del mismo archivo de tipos de #55 (89c9139). El historial lee las versiones previas en su forma original. Las emisiones experimentales locales sin integración de carga usan v4. El cliente recibe el documento con su lista de campos permitidos. La activación en el build exige `VITE_FF_MODALIDADES_A89=1`. Los despliegues y cambios de base de datos quedan fuera de esta ronda.
 
 ## Redondeo y alcance
 

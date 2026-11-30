@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 const {chromium,devices}=createRequire(import.meta.url)('playwright');
 const [activo,anterior]=process.argv.slice(2);
 for(const url of [activo,anterior]) assert.equal(new URL(url).hostname,'127.0.0.1');
 const browser=await chromium.launch();
 try {
-  for(const perfil of [devices['Pixel 7'],{viewport:{width:1366,height:768}}]) {
+  for(const perfil of [{...devices['Pixel 7'],colorScheme:'dark'},{viewport:{width:1366,height:768}}]) {
     const ctx=await browser.newContext(perfil);
     const page=await ctx.newPage();
     const errores=[];
@@ -44,6 +45,10 @@ try {
     await doc.waitFor();
     assert.doesNotMatch(await doc.innerText(),/simplificada|remuneración|desgaste|excedente|procedencia/i);
     assert.doesNotMatch(decodeURIComponent(await page.getByRole('link',{name:'Enviar por WhatsApp'}).getAttribute('href')),/simplificada|remuneración|desgaste|excedente|procedencia/i);
+    const pdf = await page.pdf({format:'A4'});
+    const impreso = execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'});
+    assert.match(impreso,/Ensayo modalidad/);
+    assert.doesNotMatch(impreso,/simplificada|remuneración|desgaste|excedente|procedencia/i);
     const registros=await page.evaluate(()=>JSON.parse(localStorage.getItem('cotizador.trabajos.v1')));
     const s=registros[0].internal;
     assert.equal(s.schemaVersion,4);

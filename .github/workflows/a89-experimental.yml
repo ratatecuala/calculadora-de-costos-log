@@ -49,6 +49,9 @@ jobs:
         run: node scripts/aceptacion-a89/historial-local.mjs
       - name: Regresión comercial de navegador con datos ficticios
         run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
           vite=./node_modules/.bin/vite
           $vite --host 127.0.0.1 --port 5181 --strictPort > "$RUNNER_TEMP/legado.log" 2>&1 & p1=$!
           VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5182 --strictPort > "$RUNNER_TEMP/carga.log" 2>&1 & p2=$!

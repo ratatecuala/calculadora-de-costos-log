@@ -1,6 +1,7 @@
 import type { ItemId } from '../engine/types';
 
-export type Modalidad = 'simplificada' | 'detallada';
+// Contrato A-89 compartido con el instrumento de medición (#55).
+export type { Modalidad } from './campo/tipos';
 export const IDS_PARTIDA = [
   'combustible', 'peajes', 'ayudantes', 'otros', 'desgaste', 'gastosFijos', 'remuneracion',
 ] as const satisfies readonly ItemId[];
