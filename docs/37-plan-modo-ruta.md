@@ -1,6 +1,6 @@
 # 37 · Plan técnico de Modo Ruta (MVP Android)
 
-**Estado: PROPUESTO.** Este documento solo planifica; no autoriza implementar nada. Lo encargó el propietario con **A-100** (30-11-2026, 03:56 hora de Chile; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271205269), [07](07-decisiones.md)). Es para la auditoría de GPT.
+**Estado: decisiones D-MR-1 a D-MR-14 APROBADAS (A-101, 30-11-2026); MR0 cerrada en lo documental; etapas MR1–MR9 PROPUESTAS.** Este documento no autoriza implementar nada. Lo encargó el propietario con **A-100** (30-11-2026, 03:56 hora de Chile; [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271205269), [07](07-decisiones.md)). Es para la auditoría de GPT.
 
 **Alcance de A-100:** solo planificación documental, con React, TypeScript y Capacitor. **No** se modifica código funcional, **no** se interviene A1 (#67), **no** se instalan herramientas, **no** se despliega y **no** hay gastos.
 
@@ -395,9 +395,9 @@ Comunes a todas las etapas:
 
 ## 8. Decisiones pendientes del propietario
 
-Recomendación en cada fila, ajustada con la auditoría de GPT; **ninguna está aprobada** y cada una requiere tu decisión expresa.
+**APROBADAS las 14 el 30-11-2026, 04:18 hora de Chile (A-101, [registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271585041)).** La columna «Recomendación» es la decisión aprobada. No autoriza programar.
 
-| ID | Pregunta | Recomendación |
+| ID | Pregunta | Recomendación (aprobada) |
 |---|---|---|
 | D-MR-1 | ¿Modo Ruta (oscuro) reemplaza a la v4 en la app Android? | Sí, solo en Android; la web conserva la v4 (D-AND-7). Registrar la aprobación de la ronda 2 por escrito, porque hoy solo consta en el lienzo |
 | D-MR-2 | ¿Pedir «Ubicación todo el tiempo» y «Actividad física»? | No por defecto: servicio en primer plano visible durante un viaje iniciado explícitamente, con permiso «mientras se usa» (35 §8.1). Evaluar «todo el tiempo» después, con la política de Play |
@@ -442,7 +442,7 @@ Además siguen pendientes, fuera de este plan: el **nombre comercial** (y reempl
 - No se subieron al repositorio los archivos de diseño ni el prototipo.
 - No se hizo investigación externa de dominio (A-86).
 
-**Siguiente paso:** decisiones D-MR del propietario (MR0) y revisión de Codex de los contratos propuestos (§5.2, §5.9, §7) **cuando termine su frente de A1**.
+**Siguiente paso:** con D-MR aprobadas (A-101), revisión de Codex de los contratos propuestos (§5.2, §5.9, §7) **cuando termine su frente de A1**.
 
 ---
 

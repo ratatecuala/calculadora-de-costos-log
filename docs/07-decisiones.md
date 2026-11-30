@@ -715,3 +715,12 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-100 | **APROBADA.** Planificación técnica de Modo Ruta con los archivos definitivos de Claude Design, con React, TypeScript y Capacitor | Solo documentación, en rama independiente. **No autoriza** código funcional, intervenir A1, instalar herramientas, desplegar ni gastos. Las decisiones D-MR-1 a D-MR-14 siguen pendientes | [37 · Plan de Modo Ruta](37-plan-modo-ruta.md), rama `claude/modo-ruta-plan` |
+
+## Decisión del 30-11-2026 (hora de Chile): decisiones de Modo Ruta (A-101)
+
+04:13 hora de Chile, el propietario pidió incorporar la auditoría de GPT y la capa de análisis económico y presentar las decisiones pendientes (A-100b, [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271506084)). 04:18 hora de Chile: en la tarjeta de decisión, ante **«¿Apruebas las 14 decisiones de Modo Ruta como las recomiendo?»**, eligió literalmente **«Sí, aprobar las 14»** ([registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271585041)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100b | **APROBADA.** Incorporar la auditoría de GPT y la capa de análisis económico (complemento de A-100); distinguir el candidato funcional privado del MVP comercial | Solo documentación; sin intervenir A1 ni programar | [37](37-plan-modo-ruta.md) versión 2 |
+| A-101 | **APROBADAS** D-MR-1 a D-MR-14 según [37 §8](37-plan-modo-ruta.md#8-decisiones-pendientes-del-propietario): Modo Ruta oscuro solo en Android; GPS en viaje iniciado, sin «todo el tiempo»; sin cierre ni cancelación automáticos; procedencia por partida; rendimiento sugerido y confirmado; A-51 vigente; margen A-50; sin nube; combustible, peajes y ruta manuales hasta fuentes aprobadas; piloto C-1 de 15 versiones; barra de cuatro pestañas; sin coeficientes inventados | MR0 cerrada en lo documental. **No autoriza** programar MR1–MR9, intervenir A1, instalar, desplegar, crear cuentas ni gastos. Cada fuente externa requiere aprobación propia | PR #69 |
