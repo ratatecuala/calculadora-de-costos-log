@@ -1,0 +1,29 @@
+name: A1 · Revisar script Windows sin instalar
+on:
+  push:
+    branches: ['codex/a1-preparacion-windows']
+permissions:
+  contents: read
+jobs:
+  control:
+    if: github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Sintaxis y rechazo del hardware ajeno antes de instalar
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = (Resolve-Path 'scripts/android-a1/preparar-torre.ps1').Path
+          $parseErrors=$null
+          $tokens=$null
+          [void][Management.Automation.Language.Parser]::ParseFile($file,[ref]$tokens,[ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors -join [Environment]::NewLine) }
+          $blocked=$false
+          try { & $file -AutorizarTorre }
+          catch { if ($_.Exception.Message -notlike '*torre autorizada*') { throw }; $blocked=$true }
+          if (!$blocked) { throw 'No se acreditó el bloqueo de otro equipo.' }
+          Write-Host 'Sintaxis válida en Windows PowerShell; ejecución detenida antes de red o escrituras.'
