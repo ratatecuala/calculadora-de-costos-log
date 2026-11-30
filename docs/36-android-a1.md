@@ -44,13 +44,19 @@ IDs y exigencias del **acta vigente de Codex** ([#66, comentario 7267220023](htt
 | **A1-04** Respaldos v1/v2 ficticios restaurados en instalación limpia; actualización y reimportación idempotentes; seis colecciones y sellos intactos; entradas inválidas o disco lleno sin escritura parcial | Exportación nativa (Documentos/Medición o, si falla, archivo temporal) + Compartir | Pendiente en Android. En navegador, Codex verificó restauración idempotente y rechazo atómico |
 | **A1-05** Revisión de APK y manifiesto **combinado**; copia en nube y D2D en el rango soportado; cero credenciales, ubicación, tráfico externo del flujo o cruce de almacenes; permisos efectivos iguales a los declarados | Manifiesto fuente sin INTERNET, `allowBackup=false`, reglas de extracción; FileProvider acotado a `Documents/Medición/` y a `cache/exportacion/` | Configurado en la fuente. Pendiente el binario |
 | **A1-06** Paridad económica: en **cada** perfil, 23 escenarios, 184/184 cifras, 115/115 estados, 4 observaciones GM-7, ambos redondeos ($30.777 y $30.778), cero diferencias; esperados fuera de la APK; motor #65 en `3dfd932` | `npm run android:conectar` + `aceptar.py` con `adaptador-webview.mjs` | ✔ Bundle real en Chromium por CDP, salida 0 (no es evidencia Android). Pendiente en los seis perfiles |
-| **A1-07** Históricos H1–H3 sin escrituras ni cálculo al reabrir, integridad y proyección v4; regresión previa en host con orígenes y SHA de cada suite | Lecturas dentro de la WebView vía `A1_EVIDENCIA`; `npm run android:bases`; `npm test`; e2e | ✔ Bases 0 diferencias; Vitest 1009/1009; alta-a92 5/5; e2e 145 + 2 fallos `VERSION_MOTOR` (§4). La instrumentación H1–H3 usa almacén en memoria: **falta acreditar persistencia tras reapertura en Android** |
+| **A1-07** Históricos H1–H3 sin escrituras ni cálculo al reabrir, integridad y proyección v4; regresión previa en host con orígenes y SHA de cada suite | Lecturas dentro de la WebView vía `A1_EVIDENCIA`; `npm run android:bases`; `npm test`; e2e | ✔ Bases 0 diferencias (con la excepción A-98 verificada); Vitest 1010/1010; alta-a92 5/5; e2e 145/0 tras A-98 (§4). La instrumentación H1–H3 usa almacén en memoria: **falta acreditar persistencia tras reapertura en Android** |
 
 Además, sobre el teléfono: el botón Atrás (retrocede pasos, cierra pantallas, confirma antes de salir) y girar la pantalla sin perder datos se revisan dentro de A1-02 y A1-03.
 
-## 4. Hallazgo para Codex
+## 4. VERSION_MOTOR (resuelto con A-98)
 
-El e2e de medición da 2 fallos: «CLI de #55: motores idénticos (VERSION_MOTOR) — distintos». La causa es combinar #65 (motor cambiado) con la huella de contrato de #57 (`VERSION_MOTOR` motor-1.0.1 en `src/shared/campo/huella.js`). **No se modificó.** Codex propuso (PR #67, 30-11) cambiar solo ese campo de metadatos de #57 a la identidad real del motor, verificándolo contra la CLI y conservando etiqueta y SHA de cada presupuesto histórico. Toca una base congelada: **requiere la decisión del propietario** antes de aplicarlo.
+El e2e daba 2 fallos «motores idénticos — distintos»: la huella de contrato de #57 (`VERSION_MOTOR`, motor-1.0.1 con SHA `5743dc91…`) correspondía al motor de #57, no al de #65. Con la autorización **A-98** (30-11, [#43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7269266087)), **solo en esta rama**:
+
+- `src/shared/campo/huella.js`: único cambio, el SHA-256 pasa a la identidad real del motor (`24bcfed6…`), calculada como la CLI de #55. La etiqueta no cambia (`ENGINE_VERSION` de #65 sigue en motor-1.0.1).
+- Las ramas de #57 y #65, las fórmulas y los sellos históricos no se tocan. Cada presupuesto guarda su propia versión del motor.
+- `npm run android:bases` admite **solo** ese delta y lo recalcula: rechaza otra etiqueta, otro SHA o cualquier otro cambio del archivo (3 controles negativos comprobados).
+- `tests/a1-version-motor.test.ts` falla si el motor cambia sin actualizar la huella.
+- Resultado: e2e de medición 145 OK y 0 fallos; interoperabilidad Chromium↔CLI en ambos sentidos; Vitest 1010/1010.
 
 ## 5. Instrucciones para el propietario (Windows 11)
 
