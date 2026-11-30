@@ -40,7 +40,7 @@ interface MigrationLog {
   [userId: string]: { at: string; jobs: string[]; vehicles: string[]; deferred?: DeferredJob[] };
 }
 
-export type ClaseCopia = 'v1' | 'v2-resumen' | 'v3' | DeferredJob['clase'];
+export type ClaseCopia = 'v1' | 'v2-resumen' | 'v3' | 'v4' | DeferredJob['clase'];
 
 export interface Clasificada {
   job: JobRecord;
@@ -76,6 +76,9 @@ export function clasificarParaCopia(job: JobRecord, opciones: OpcionesCopia = {}
   if (!p.ok) return { job, clase: 'ilegible', motivo: p.reason };
   if (typeof internal !== 'object' || internal === null || !('schemaVersion' in internal)) {
     return { job, clase: 'v1', envio: job };
+  }
+  if ((internal as { schemaVersion?: unknown }).schemaVersion === 4) {
+    return { job, clase: 'v4', envio: { ...job, internal: p.internal as JobRecord['internal'] } };
   }
   if ((internal as { schemaVersion?: unknown }).schemaVersion === 3) {
     // A-88: v3 sin líneas de carga, validada y medida por `toCloudPayload`; va por `create_job_with_quote`.

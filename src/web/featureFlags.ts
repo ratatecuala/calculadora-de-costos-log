@@ -8,6 +8,7 @@
  * no cambia el resultado económico.
  */
 export const FEATURE_FLAGS = {
+  modalidadesA89: import.meta.env.VITE_FF_MODALIDADES_A89 === '1',
   modulosCargaRecursos: import.meta.env.VITE_FF_CARGA_RECURSOS === '1',
   /**
    * Integración I-1 + I-1b (A-68, docs/22 v2): editores dentro de «Cotizar» (solo sin cuenta),

@@ -1,4 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
+import { mostrarMedida } from '../../engine/modalidad';
+import { AvisoExclusiones, ComposicionCostos, DesgloseModal, ModalidadSwitch, ResultadosModal, textoMedida } from './ModalidadPanel';
 import { displayAmount, displayThreshold, formatClp } from '../../engine/rounding';
 import type { Comparison } from '../../engine/compare';
 import { googleMapsDirectionsUrl } from '../../shared/mapsUrl';
@@ -49,7 +51,23 @@ export function Calculator({ session, onCreateQuote, vehicles, onManageVehicles,
   const issues = session.numericIssues();
   // A-73: error, aviso de texto inválido y texto recuperado de cada campo, con la misma clave.
   const campo = (key: string) => ({ error: issues[key], onInvalidText: (t: string | null) => session.setTextIssue(key, t), invalidText: s.textIssues[key] });
-  const p = (field: keyof typeof s.params) => campo(`params.${field}`);
+  const p = (field: keyof typeof s.params) => {
+    const validacion = campo(`params.${field}`);
+    if (!s.modalidad) return validacion;
+    const origen = s.origins[field];
+    const partida = field === 'fixedPerHour' ? 'gastosFijos' : field === 'wearPerKm' ? 'desgaste' : null;
+    const excluido = partida && s.estadosPartidas?.[partida] === 'excluido_usuario';
+    const etiqueta = excluido ? 'No se suma' : s.params[field] === null ? 'Sin dato' :
+      origen?.tipo === 'usuario' ? null : origen?.tipo === 'vehiculo' ? 'Tu vehículo' : origen?.tipo === 'ejemplo' ? 'Ejemplo' : 'Sin cambiar';
+    const texto = excluido ? 'Excluiste esta partida de la cotización.' :
+      etiqueta === 'Sin dato' ? 'Todavía no hay un valor para este campo.' :
+      etiqueta === 'Tu vehículo' ? `Dato del perfil ${s.vehicle?.name ?? 'del vehículo'}.` :
+      etiqueta === 'Ejemplo' ? 'Este dato viene del ejemplo ficticio.' : 'Valor inicial del formulario.';
+    return { ...validacion, detalleOrigen: etiqueta ? {
+      etiqueta, texto: `${texto} ${origen?.fecha ? 'Fecha: ' + origen.fecha : 'Fecha no registrada.'}`,
+      excluir: partida && !excluido ? () => session.establecerEstadoPartida(partida, 'excluido_usuario') : undefined,
+    } : null };
+  };
   const numerosInvalidos = session.quoteBlockers().length > 0;
   const soloComparacion = Object.keys(issues).filter((k) => !blocksQuote(k)).length > 0;
   const fallaCalculo = session.computationError('habitual');
@@ -60,6 +78,17 @@ export function Calculator({ session, onCreateQuote, vehicles, onManageVehicles,
         !window.confirm('Se sustituirán los costos actuales del viaje por los valores ficticios del ejemplo. ¿Cargar el ejemplo?')) return;
     session.setParams(EXAMPLE, 'ejemplo');
   }
+  const costosAdicionales = (
+    <div className="grid2">
+              {s.modalidad !== 'simplificada' ? <NumberField label="Parte de tus gastos fijos" suffix="$/h" value={s.params.fixedPerHour} onChange={(v) => session.setParams({ fixedPerHour: v })} hint="Seguro, permiso, patente" {...p('fixedPerHour')} /> : null}
+              <NumberField label="Lo que quieres ganar por tu trabajo" suffix="$/h" value={s.params.ownerPerHour} onChange={(v) => session.setParams({ ownerPerHour: v })} hint="Es tu meta, no un gasto" {...p('ownerPerHour')} />
+              <NumberField label="Otros gastos" suffix="$" value={s.modalidad && s.estadosPartidas?.otros === 'desconocido' ? null : s.params.otherCosts} placeholder="0" onChange={(v) => {
+                session.setParams({ otherCosts: v ?? 0 });
+                if (s.modalidad && v === null) session.establecerEstadoPartida('otros', 'desconocido');
+              }} hint={s.modalidad ? 'Estacionamiento y materiales. Registra los peajes en su propio campo.' : 'Estacionamiento, materiales'} {...p('otherCosts')} />
+              <NumberField label="Recargos al precio" suffix="$" value={s.surcharges} placeholder="0" onChange={(v) => session.setSurcharges(v ?? 0)} hint="Urgencia, pisos, etc." {...campo('surcharges')} />
+            </div>
+  );
   const mapsUrl = (() => {
     const { origin, destination, base, startAtBase, returnToBase } = s.inputs;
     if (origin.trim().length < 3 || destination.trim().length < 3) return null;
@@ -68,7 +97,7 @@ export function Calculator({ session, onCreateQuote, vehicles, onManageVehicles,
 
   return (
     <>
-    <div className="layout">
+    <div className={s.modalidad ? 'layout layout-modalidad' : 'layout'}>
       {/* Columna 1: recorrido */}
       <section className="col">
         <div className="card">
@@ -117,6 +146,7 @@ export function Calculator({ session, onCreateQuote, vehicles, onManageVehicles,
               Cargar ejemplo ficticio
             </button>
           </div>
+          {s.modalidad ? <ModalidadSwitch session={session} /> : null}
           <VehiclePicker session={session} vehicles={vehicles} onManageVehicles={onManageVehicles} />
           <div className="grid2">
             <NumberField
@@ -156,16 +186,12 @@ export function Calculator({ session, onCreateQuote, vehicles, onManageVehicles,
             />
             <NumberField label="Carga y descarga" suffix="min" value={s.params.loadMinutes} placeholder="0" onChange={(v) => session.setParams({ loadMinutes: v })} {...p('loadMinutes')} />
           </div>
-          <Fold summary="Opciones avanzadas">
-            <div className="grid2">
-              <NumberField label="Parte de tus gastos fijos" suffix="$/h" value={s.params.fixedPerHour} onChange={(v) => session.setParams({ fixedPerHour: v })} hint="Seguro, permiso, patente" {...p('fixedPerHour')} />
-              <NumberField label="Lo que quieres ganar por tu trabajo" suffix="$/h" value={s.params.ownerPerHour} onChange={(v) => session.setParams({ ownerPerHour: v })} hint="Es tu meta, no un gasto" {...p('ownerPerHour')} />
-              <NumberField label="Otros gastos" suffix="$" value={s.params.otherCosts} placeholder="0" onChange={(v) => session.setParams({ otherCosts: v ?? 0 })} hint="Estacionamiento, materiales" {...p('otherCosts')} />
-              <NumberField label="Recargos al precio" suffix="$" value={s.surcharges} placeholder="0" onChange={(v) => session.setSurcharges(v ?? 0)} hint="Urgencia, pisos, etc." {...campo('surcharges')} />
-            </div>
-          </Fold>
+          {s.modalidad ? <>
+            {costosAdicionales}
+            {s.modalidad === 'detallada' ? <ComposicionCostos session={session} /> : <p className="sub">La modalidad simplificada excluye los gastos fijos.</p>}
+          </> : <Fold summary="Opciones avanzadas">{costosAdicionales}</Fold>}
         </div>
-        <Breakdown computation={habitual} />
+        {habitual?.modal ? <DesgloseModal session={session} modal={habitual.modal} /> : <Breakdown computation={habitual} />}
       </section>
 
       {/* Columna 3: precio, comparación y cotización */}
@@ -426,7 +452,10 @@ function PriceCard({ session, computation }: { session: QuoteSession; computatio
   const s = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const [custom, setCustom] = useState(() => ![0.1, 0.15, 0.2].includes(s.margin));
   const m = computation?.measures ?? null;
-  const suggestedPrice = m?.complete ? displayAmount(m.suggested) : null;
+  const modal = computation?.modal;
+  const suggestedPrice = modal
+    ? modal.medidas.sugerido.type === 'estimado' ? mostrarMedida(modal.medidas.sugerido) : null
+    : m?.complete ? displayAmount(m.suggested) : null;
   function useSuggestedPrice() {
     if (suggestedPrice === null) return;
     const replacingPrice = s.textIssues.chosenPrice !== undefined || (s.chosenPrice !== null && s.chosenPrice !== suggestedPrice);
@@ -477,7 +506,8 @@ function PriceCard({ session, computation }: { session: QuoteSession; computatio
       {m ? (
         <div className="suggest">
           <span>Precio sugerido</span>
-          <strong className="num">{boundedText(m.suggested, 'precio')}</strong>
+          <strong className="num">{modal ? textoMedida(modal.medidas.sugerido) : boundedText(m.suggested, 'precio')}</strong>
+          {modal ? <AvisoExclusiones modal={modal} /> : null}
           {suggestedPrice !== null && limitIssue(suggestedPrice, PRICE_LIMIT) === null ? (
             <button type="button" className="btn2 small" onClick={useSuggestedPrice}>Usar precio sugerido</button>
           ) : null}
@@ -505,7 +535,7 @@ function PriceCard({ session, computation }: { session: QuoteSession; computatio
           </button>
         </div>
       ) : null}
-      {m && m.afterTrip && m.afterAllCosts && m.overGoal ? (
+      {modal ? <ResultadosModal modal={modal} /> : m && m.afterTrip && m.afterAllCosts && m.overGoal ? (
         <div className="results">
           <div className="ln">
             <span>Te queda después de pagar el viaje</span>
@@ -559,8 +589,8 @@ function ComparisonCard(props: { session: QuoteSession; habitualReady: boolean; 
           />
           {comparison ? (
             <div className="ln strong">
-              <span>Costo ruta sin peajes</span>
-              <span className="num">{boundedText(comparison.measures.cost, 'costo')}</span>
+              <span>{comparison.modal ? 'Base para el precio de la ruta sin peajes' : 'Costo ruta sin peajes'}</span>
+              <span className="num">{comparison.modal ? textoMedida(comparison.modal.medidas.base) : boundedText(comparison.measures.cost, 'costo')}</span>
             </div>
           ) : null}
           {cmp ? <p className="conclusion">{comparisonText(cmp)}</p> : null}

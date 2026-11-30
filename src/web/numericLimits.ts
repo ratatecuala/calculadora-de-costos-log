@@ -122,6 +122,8 @@ export function numericIssues(s: SessionState, opts: { includeText?: boolean } =
   add('tollsComparison', s.tollsComparison, MONEY_LIMIT);
   // A-73: un texto que no es un número es INVÁLIDO (no faltante ni cero): pausa y bloquea igual.
   if (opts.includeText !== false) for (const key of Object.keys(s.textIssues ?? {})) out[key] = INVALID_NUMBER_MESSAGE;
+  if (s.modalidad === 'simplificada' || s.estadosPartidas?.gastosFijos === 'excluido_usuario') delete out['params.fixedPerHour'];
+  if (s.modalidad && s.estadosPartidas?.desgaste === 'excluido_usuario') delete out['params.wearPerKm'];
   return out;
 }
 

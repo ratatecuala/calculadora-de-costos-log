@@ -66,16 +66,29 @@ function browserStore(): KeyValueStore {
   }
 }
 
+const modalidadActiva = FEATURE_FLAGS.modalidadesA89 && !FEATURE_FLAGS.integracionCarga;
+
+function nuevaSesion(store: KeyValueStore): QuoteSession {
+  if (!modalidadActiva) return new QuoteSession(httpRouteClient);
+  const clave = 'cotizador.modalidad.a89';
+  let detallada = false;
+  try { detallada = store.getItem(clave) === 'detallada'; } catch { /* Preferencia opcional. */ }
+  return new QuoteSession(httpRouteClient, { modalidad: detallada ? 'detallada' : 'simplificada' }, (modo) => {
+    try { store.setItem(clave, modo); } catch { /* La cotización sigue aunque no se pueda recordar la preferencia. */ }
+  });
+}
+
 function MainApp() {
+  const store = useMemo(() => browserStore(), []);
   // El borrador de la cotización se reinicia al cerrar sesión o cambiar de cuenta (quinta auditoría)
   // y lleva el dueño, para no mostrarlo a otra identidad ni por un cuadro (sexta auditoría).
-  const [draft, setDraft] = useState(() => ({ owner: 'local', session: new QuoteSession(httpRouteClient) }));
+  const [draft, setDraft] = useState(() => ({ owner: 'local', session: nuevaSesion(store) }));
   const session = draft.session;
   const localVehicles = useMemo(() => browserVehicleRepository(), []);
   const localQuotes = useMemo(() => browserQuoteRepository(), []);
-  const store = useMemo(() => browserStore(), []);
   // I-1b (A-68): borrador persistente del modo sin cuenta, separado del historial emitido.
   const cargoOn = FEATURE_FLAGS.integracionCarga;
+  const guardarBorrador = cargoOn || modalidadActiva;
   // I-2 (A-81): con `cargaNube`, también la cuenta tiene editores, guardado v2 y su propio borrador.
   const cuentaConCarga = cargoOn && FEATURE_FLAGS.cargaNube;
   const draftStore = useMemo(() => new DraftStore(store, { cuentas: cuentaConCarga }), [store, cuentaConCarga]);
@@ -138,14 +151,16 @@ function MainApp() {
     // C1 (auditoría de docs/22 v2): al pasar de «sin cuenta» a una cuenta, el borrador local se
     // GUARDA aislado (nunca se borra) y el inventario y los recursos salen de la sesión de la cuenta:
     // con cuenta no se muestran ni se guardan hasta I-2. Al volver sin cuenta se ofrece recuperarlo.
-    if (cargoOn && previousUser.current === null && userId !== null) {
+    if (guardarBorrador && previousUser.current === null && userId !== null) {
       const current = sessionRef.current;
       if (current.hasDraftContent() && !offerPending.current) {
         const w = draftStore.write('local', current.draftData());
         if (!w.ok) setDraftNotice(w.reason);
       }
-      current.setCargo(emptyInventoryDraft());
-      current.setResources(emptyResourcesDraft());
+      if (cargoOn) {
+        current.setCargo(emptyInventoryDraft());
+        current.setResources(emptyResourcesDraft());
+      }
     }
     // I-2: al cerrar sesión (o cambiar de cuenta) se BORRA el borrador de la cuenta anterior en este
     // navegador: en un equipo compartido no queda nada de esa cuenta. El borrador «local» no se toca.
@@ -153,7 +168,7 @@ function MainApp() {
       draftStore.clear(previousUser.current);
     }
     if (shouldResetDraft(previousUser.current, userId)) {
-      const fresh = new QuoteSession(httpRouteClient);
+      const fresh = nuevaSesion(store);
       sessionRef.current = fresh;
       setDraft({ owner, session: fresh });
     } else {
@@ -167,7 +182,7 @@ function MainApp() {
   // Nunca se ofrece a una cuenta el borrador de otro dueño (C1). Con I-2 (`cuentaConCarga`), la cuenta
   // recibe SOLO el suyo.
   useEffect(() => {
-    if (!cargoOn || (userId !== null && !cuentaConCarga)) {
+    if (!guardarBorrador || (userId !== null && !cuentaConCarga)) {
       setDraftOffer(null);
       offerPending.current = false;
       return;
@@ -181,14 +196,14 @@ function MainApp() {
       offerPending.current = true;
       setDraftOffer(r.draft);
     }
-  }, [cargoOn, cuentaConCarga, userId, draftStore, draft.session]);
+  }, [guardarBorrador, cuentaConCarga, userId, draftStore, draft.session]);
 
   // I-1b: autoguardado 1 s después del último cambio, solo sin cuenta y sin una oferta pendiente.
   const currentOwnerRef = useRef(currentOwner);
   currentOwnerRef.current = currentOwner;
   const autosaverRef = useRef<{ session: QuoteSession; saver: DraftAutosaver } | null>(null);
   useEffect(() => {
-    if (!cargoOn) return;
+    if (!guardarBorrador) return;
     const saver = new DraftAutosaver(draftStore, draft.session, {
       owner: () => currentOwnerRef.current,
       ofertaPendiente: () => offerPending.current,
@@ -200,7 +215,7 @@ function MainApp() {
       stop();
       if (autosaverRef.current?.saver === saver) autosaverRef.current = null;
     };
-  }, [cargoOn, draft.session, draftStore]);
+  }, [guardarBorrador, draft.session, draftStore]);
 
   // Al abrir o al cambiar de identidad: lista vacía al instante, carga de la identidad nueva y,
   // si la cotización no tiene vehículo, aplicar el predeterminado (solo con datos vigentes).
@@ -353,7 +368,7 @@ function MainApp() {
             onSaved={(job, savedWith) => {
               // I-1b: emitir en el navegador borra el borrador y CANCELA todo autoguardado pendiente
               // (reauditoría de 230ad6e, P1). Solo tras un guardado exitoso: un error no llega aquí.
-              if (cargoOn && (savedWith.kind === 'local' || cuentaConCarga)) {
+              if (guardarBorrador && (savedWith.kind === 'local' || cuentaConCarga)) {
                 // El dueño del repositorio con que se EMITIÓ (C1), no la identidad actual.
                 const dueno = savedWith instanceof CloudQuoteRepository ? savedWith.ownerId : 'local';
                 const a = autosaverRef.current;

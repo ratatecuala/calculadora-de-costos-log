@@ -1,0 +1,141 @@
+name: A-89 · Motor comercial experimental
+on:
+  pull_request:
+    branches: ['claude/determined-volta-q9xvli']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/aceptacion-a89/**'
+      - 'docs/casos-dorados-a89/**'
+      - '.github/workflows/a89-experimental.yml'
+permissions:
+  contents: read
+concurrency:
+  group: a89-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  regresion:
+    if: github.event.repository.private == false && github.head_ref == 'codex/a89-motor-experimental'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identificar el código integrado que generó GitHub para el PR
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          RAMA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          BASE="$(git ls-remote --exit-code origin "refs/heads/$BASE_REF" | cut -f1)"
+          test "$(git rev-parse HEAD^1)" = "$BASE"
+          test "$(git rev-parse HEAD^2)" = "$RAMA"
+          echo "Base $BASE + rama $RAMA, árbol de ensayo $(git rev-parse HEAD)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Vitest completo con la configuración por defecto
+        run: npm test
+      - name: Compilar ambas configuraciones
+        run: |
+          npm run build
+          VITE_FF_MODALIDADES_A89=1 npm run build -- --outDir "$RUNNER_TEMP/dist-a89"
+      - name: Oráculo inalterado y adaptador del producto
+        run: |
+          python3 docs/casos-dorados-a89/verificar.py
+          python3 docs/casos-dorados-a89/test_aceptar.py
+          python3 docs/casos-dorados-a89/aceptar.py scripts/aceptacion-a89/producto.mjs
+      - name: Instalar navegador de ensayo
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install chromium --only-shell
+          echo "NODE_PATH=$RUNNER_TEMP/qa/node_modules" >> "$GITHUB_ENV"
+      - name: Históricos en interfaz y almacenamiento con A-89 activo
+        env:
+          VITE_FF_MODALIDADES_A89: '1'
+        run: node scripts/aceptacion-a89/historial-local.mjs
+      - name: Regresión comercial de navegador con datos ficticios
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          vite=./node_modules/.bin/vite
+          $vite --host 127.0.0.1 --port 5181 --strictPort > "$RUNNER_TEMP/legado.log" 2>&1 & p1=$!
+          VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5182 --strictPort > "$RUNNER_TEMP/carga.log" 2>&1 & p2=$!
+          VITE_FF_CARGA_RECURSOS=1 $vite --host 127.0.0.1 --port 5183 --strictPort > "$RUNNER_TEMP/modulos.log" 2>&1 & p3=$!
+          VITE_FF_MODALIDADES_A89=1 $vite --host 127.0.0.1 --port 5184 --strictPort > "$RUNNER_TEMP/a89.log" 2>&1 & p4=$!
+          VITE_FF_MODALIDADES_A89=1 VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5185 --strictPort > "$RUNNER_TEMP/ambas.log" 2>&1 & p5=$!
+          trap 'kill "$p1" "$p2" "$p3" "$p4" "$p5" 2>/dev/null || true' EXIT
+          base=http://127.0.0.1
+          for port in 5181 5182 5183 5184 5185; do curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "$base:$port/" -o /dev/null; done
+          node scripts/aceptacion-a89/interfaz.mjs "$base:5184" "$base:5181" "$base:5185"
+          VERIFICAR_PDF=1 node scripts/e2e-flujo-completo.mjs "$base:5181"
+          node scripts/e2e-precio-entero.mjs "$base:5181"
+          node scripts/e2e-integracion.mjs "$base:5182"
+          node scripts/e2e-integracion.mjs "$base:5181" --sin-flag
+          node scripts/e2e-numeros.mjs "$base:5182" "$base:5181"
+          node scripts/e2e-modulos.mjs "$base:5183" "$base:5181"
+  cuenta-local:
+    if: github.event.repository.private == false && github.head_ref == 'codex/a89-motor-experimental'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: prueba-local-efimera
+        ports:
+          - '127.0.0.1:55433:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '55433'
+      PGUSER: postgres
+      PGPASSWORD: prueba-local-efimera
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identificar el código integrado que generó GitHub para el PR
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          RAMA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          BASE="$(git ls-remote --exit-code origin "refs/heads/$BASE_REF" | cut -f1)"
+          test "$(git rev-parse HEAD^1)" = "$BASE"
+          test "$(git rev-parse HEAD^2)" = "$RAMA"
+          echo "Base $BASE + rama $RAMA, árbol de ensayo $(git rev-parse HEAD)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Guardado, copia y reintento v4 en PostgreSQL 17 desechable
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = "127.0.0.1"
+          test "$(psql -XAt -d postgres -c "select current_setting('server_version_num')::int / 10000")" = 17
+          for esquema in staging todas; do
+            export PGDATABASE="ensayo_a89_${esquema}"
+            createdb "$PGDATABASE"
+            psql -Xq -v ON_ERROR_STOP=1 -f scripts/diseno/stub-supabase.sql
+            archivos=(supabase/migrations/*.sql)
+            if [[ "$esquema" == staging ]]; then archivos=(supabase/migrations/20261118*.sql); fi
+            for archivo in "${archivos[@]}"; do psql -Xq -v ON_ERROR_STOP=1 -f "$archivo"; done
+            psql -Xq -v ON_ERROR_STOP=1 -c "insert into auth.users values ('00000000-0000-4000-8000-00000000000a','ensayo@prueba.invalid')"
+            ./node_modules/.bin/vite-node scripts/aceptacion-a89/cuenta-v4.ts
+          done
+      - name: Regresión SQL de precio entero, carga I-2 e históricos v3
+        run: |
+          python3 -u scripts/diseno/precio-entero/probar-mutaciones.py
+          bash scripts/diseno/i2/ensayar-i2.sh
+          bash scripts/diseno/i2/probar-i2.sh
+          MIGRACIONES=staging bash scripts/diseno/v3/ensayar-v3.sh
+          MIGRACIONES=todas bash scripts/diseno/v3/ensayar-v3.sh

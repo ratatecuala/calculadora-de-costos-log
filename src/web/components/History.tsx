@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { esPrecioLegado, formatPrecioCliente, isSnapshotV2, type JobRecord, type JobStatus } from '../../shared/clientQuote';
+import { FEATURE_FLAGS } from '../featureFlags';
+import { CoberturaGuardada } from './CoberturaGuardada';
 import { formatDate } from '../format';
 import type { JobPatch, QuoteRepository } from '../storage';
 
@@ -74,6 +76,7 @@ export function History({ repository, onOpen, banner }: Props) {
                 {job.clientName} · {job.originLabel} → {job.destinationLabel}
               </span>
             </div>
+            {FEATURE_FLAGS.modalidadesA89 ? <CoberturaGuardada job={job} /> : null}
             {job.internal.costType !== 'estimado' ? <span className="tag tag-missing">Costo parcial</span> : null}
             {/* A-81: precio histórico con decimales, visible solo para el dueño; el valor no se modificó. */}
             {esPrecioLegado(job.netPrice) ? (
