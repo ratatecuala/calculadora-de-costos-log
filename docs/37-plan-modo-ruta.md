@@ -6,6 +6,8 @@
 
 **Autor:** Claude Code (arquitectura e integración, A-86).
 
+**Versión 2 (30-11-2026):** incorpora la [auditoría documental de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7271458454) sobre `efed37f` y el [complemento económico de A-100](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271409537), aprobado por el propietario como capa complementaria (§5.9). Cambios en §11.
+
 **Insumos:**
 - [35 · Arquitectura Android](35-arquitectura-android.md) (A0 cerrada, D-AND aprobadas por A-96).
 - [36 · A1](https://github.com/ratatecuala/calculadora-de-costos-log/blob/claude/android-a1/docs/36-android-a1.md) (rama `claude/android-a1`, candidato `1a4ea72`).
@@ -29,8 +31,9 @@
    - la etiqueta «Comprobado» frente a D-AND-5;
    - el IVA en la cotización frente a A-51;
    - la fórmula del margen en el ejemplo de la cotización frente a A-50.
-5. **Cuatro funciones dependen de datos externos sin fuente aprobada:** ruta prevista, precio del combustible, TAG y catálogo de vehículos. Mientras falten, la app funciona con datos manuales o declarados, marcados como tales. Nunca muestra un cero ni inventa un dato.
-6. **Todo funciona sin conexión.** La sincronización con la nube (lo que el diseño llama «Por subir») requiere cuentas (etapa A6) y queda fuera hasta que la autorices.
+5. **Se suma una capa de análisis económico** (complemento de A-100, §5.9): indicadores por km, hora y unidad, comparación de rutas o escenarios equivalentes y simulación de esperas o desvíos, sin cambiar A-89 ni los históricos.
+6. **Cuatro funciones dependen de datos externos sin fuente aprobada:** ruta prevista, precio del combustible, TAG y catálogo de vehículos. Mientras falten, la app funciona con datos manuales o declarados, marcados como tales. Nunca muestra un cero ni inventa un dato.
+7. **Lo que se guarda y calcula funciona sin conexión.** Enviar una cotización o consultar datos externos sí necesita conexión: sin red, la app guarda y deja preparado el envío. La sincronización con la nube (lo que el diseño llama «Por subir») requiere cuentas (etapa A6) y queda fuera hasta que la autorices.
 
 ---
 
@@ -45,7 +48,7 @@
 | Ciclo del viaje | Inicio explícito con el vehículo detenido; cierre explícito («¿Terminaste el viaje?»: terminar, «Es solo una parada» o cancelar); cierre automático a los 10 min detenido |
 | Tres costos | **Estimado** (ruta planeada + rendimiento de referencia o aprendido), **Recalculado** (km reales del GPS, taco, desvíos) y **Comprobado** (foto del tablero y/o boleta). Solo el comprobado alimenta el historial y el rendimiento real; cada salto se explica en una línea |
 | Pantallas | 23: 12 de la ronda 2 (Inicio, Primer viaje, Sin GPS, Viaje en curso, Sin conexión, Cierre de viaje, Lectura de tablero, Lectura de boleta, Error al leer foto, Historial simple, Estimado vs real, Cotización) y 11 de la ronda 3 (Permisos, Permiso denegado, Registro de vehículo, Inicio explícito, GPS interrumpido, Cierre explícito, Viaje cancelado, Estimado/recalculado/comprobado, Combustible simple, Cotización simple, Error general) |
-| Errores | Siete situaciones; todo error dice qué pasó, que no se perdió nada y cómo seguir; ninguno bloquea el viaje. Incluye códigos de soporte (ejemplo E-204) |
+| Errores | Siete situaciones; todo error dice qué pasó, qué quedó guardado y cómo seguir; ninguno bloquea el viaje. Incluye códigos de soporte (ejemplo E-204). La app solo dirá «quedó guardado» cuando haya confirmado la escritura (§5.2) |
 | Pendientes del propio diseño | Nombre comercial; regla de que sin foto no hay «Comprobado»; umbrales del modo conducción; cierre a los 10 min; fuente de precios de combustible y peajes; validar el desgaste por km ($60 en los ejemplos) y la depreciación |
 
 Las cifras del lienzo (Maipú → Rancagua en una Hilux 2021, $36.300 / $36.900 / $37.800) son **ejemplos de diseño**: no son casos dorados ni valores por defecto.
@@ -132,8 +135,9 @@ Ninguna se resuelve en este plan: cada una es una decisión tuya (§8).
 | Puerto `Viaje`/`Ubicacion` y servicio nativo | Servicio en primer plano de tipo `location`, persistencia nativa de la traza, velocidad, interrupciones | MR3 |
 | Modo conducción | Pantalla de una acción, `HoldToConfirmButton` condicionado a la velocidad y `DriveStatusPill` | MR3 |
 | Puerto `LectorTexto` y cámara | ML Kit en el teléfono para el odómetro; boleta por OCR y, si se confirma, PDF417 | MR4 |
-| Tres costos y explicaciones | Función pura que compara estados y produce la frase del cambio («+$600 · 4 km de desvío») | MR5 |
-| Rendimiento aprendido | Solo si se aprueba D-MR-5; separado de la validación | MR5 |
+| Estados del costo y explicaciones | Función pura que compara estados y produce la frase del cambio («+$600 · 4 km de desvío»), con procedencia por partida | MR5 |
+| Análisis económico | Indicadores derivados, comparador de escenarios equivalentes y simulación (§5.9) | MR5, MR7, MR8 |
+| Rendimiento sugerido | Solo si se aprueba D-MR-5; confirmado por el usuario y separado de la validación | MR5 |
 | Catálogo de vehículos | Búsqueda, mejor coincidencia y versiones como chips, con datos de C-1 aprobados | MR6 |
 | Clientes recientes | Lista local de clientes del transportista para cotizar en tres pasos | MR7 |
 | Códigos de error | Catálogo de códigos (E-xxx) sin datos personales | MR1 (contrato) y MR7 (envío) |
@@ -185,41 +189,62 @@ Ninguna se resuelve en este plan: cada una es una decisión tuya (§8).
 - **Modelo (de 35 §8):** servicio en primer plano de tipo `location`, iniciado por una acción visible del usuario (mantener «Iniciar»), con notificación fija y persistencia nativa de la traza, independiente del WebView.
 - **Lo que pide el diseño además:** detección automática de partida y detención, modo conducción por velocidad, cierre automático y medición con la pantalla apagada desde el inicio. Requiere decidir D-MR-2 y D-MR-3.
 - **Alternativa recomendada:** el viaje parte con mantener «Iniciar» y el permiso «mientras se usa». Una vez iniciado, el servicio sigue con la pantalla apagada. Modo conducción y cierre se activan **dentro** de un viaje iniciado, nunca fuera de él. El permiso «todo el tiempo» y la actividad física quedan para una etapa posterior, si se demuestra necesario y se cumple la política de Play.
-- **Recalculado:** km por suma de tramos con filtro de precisión y saltos (35 §8.3); tiempos en movimiento y detenido; el tramo sin señal se marca como «estimado» con su procedencia.
-- **Velocidad para el modo conducción:** de la ubicación (`speed`) con suavizado. Los umbrales (10 km/h, 3 km/h durante 5 s) son de experiencia, no económicos; se confirman con D-MR-3 y se miden en pruebas.
+- **Recalculado:** km por suma de tramos con filtro de precisión y saltos (35 §8.3); tiempos en movimiento y detenido. Un tramo sin señal y sin otra evidencia es **desconocido**: no se inventa su distancia. Solo se completa con una fuente explícita (odómetro confirmado al cerrar o la ruta prevista, rotulada como estimada) y conserva esa procedencia.
+- **Velocidad para el modo conducción:** de la ubicación (`speed`) con suavizado, exigiendo precisión suficiente e **histéresis** (umbrales distintos para entrar y salir). Los valores 10 km/h y 3 km/h durante 5 s son **hipótesis de experiencia**, no económicas, sujetas a prueba (D-MR-3). Con velocidad desconocida (sin GPS o precisión mala), la app **no** cierra ni cancela nada y supone que el vehículo puede estar en movimiento.
+- **Sin GPS:** flujo manual. Para iniciar o terminar, el usuario confirma que está detenido; en marcha no se muestran formularios.
 - **Privacidad:** solo el resumen se guarda por defecto; la traza completa se descarta al cerrar salvo elección explícita (35 §8.3).
 - **Complemento:** `@capacitor-community/background-geolocation` (MIT) o propio en Kotlin; compatibilidad con Capacitor 8 **POR VALIDAR** en MR3.
 
 ### 5.2 Ciclo del viaje (estados)
 
+Se separan **cuatro ejes de estado independientes**, para que un cambio en uno no altere los otros:
+
+| Eje | Valores | Quién lo cambia |
+|---|---|---|
+| Viaje | Planificado → En curso ⇄ En parada → Por cerrar → Cerrado; o Cancelado | **Solo el usuario** (con mantener presionado o confirmación) |
+| Conducción | Detenido · En movimiento · Desconocido | El GPS, con precisión e histéresis; «Desconocido» sin señal o con precisión mala |
+| Conectividad | Con red · Sin red | El sistema; nunca cambia el viaje |
+| Procedencia | Por dato: declarado, GPS, foto confirmada, documento, referencia, faltante | Cada lectura o carga |
+
 ```text
-          ┌────────────┐ mantener 1,5 s (detenido)  ┌──────────┐  >10 km/h   ┌──────────────┐
- (Inicio) │ Planificado│ ─────────────────────────▶ │ En curso │ ──────────▶ │ Conduciendo  │
-          └────────────┘                            └──────────┘ ◀────────── └──────────────┘
-                │ cancelar                              │ GPS perdido ⇄ GPS recuperado (tramo estimado)
-                ▼                                       ▼ detenido (<3 km/h · 5 s)
-          ┌────────────┐   «Es solo una parada»   ┌──────────────┐  10 min sin respuesta (D-MR-3)
-          │ Cancelado  │ ◀──── cancelar ──────── │ ¿Terminaste? │ ─────────────────────────────┐
-          │ (30 días,  │                          └──────────────┘                              │
-          │ deshacer   │                                 │ mantener para terminar               ▼
-          │ 10 s)      │                                 ▼                               ┌─────────────┐
-          └────────────┘                          ┌──────────────┐  foto/boleta (D-MR-4) │ Cerrado     │
-                                                  │ Cerrado      │ ────────────────────▶ │ con lecturas│
-                                                  │ (recalculado)│                       │ confirmadas │
-                                                  └──────────────┘                       └─────────────┘
+                 mantener «Iniciar» (detenido o confirmado)
+ ┌─────────────┐ ───────────────────────────────────────▶ ┌──────────┐ ◀── «Es solo una parada» ──┐
+ │ Planificado │                                          │ En curso │                            │
+ └─────────────┘                                          └──────────┘ ── detenido ──▶ ┌──────────────┐
+        │ cancelar                                             │                      │ ¿Terminaste? │
+        ▼                                                      │ cancelar             └──────────────┘
+ ┌─────────────┐ ◀─────────────────────────────────────────────┘◀──── «Cancelar este viaje» ─┘   │
+ │ Cancelado   │   deshacer (10 s) o recuperar ──▶ estado anterior                               │ mantener
+ │ (anulado,   │                                                                                 │ para terminar
+ │ sin borrar) │                                                                                 ▼
+ └─────────────┘                                                              ┌────────────────────────────┐
+                                                                              │ Cerrado (cada partida con  │
+                                                                              │ su procedencia, §5.3)      │
+                                                                              └────────────────────────────┘
 ```
 
-- Cada transición queda como un registro de **solo agregar** con hora, origen (usuario o automático) y procedencia. Cancelar no borra: anula con motivo (`anulado`, `motivoAnulacion`, ya existentes en #57).
-- «Deshacer · 10 s» revierte la anulación con un registro nuevo. «Recuperar en 30 días» deja de mostrarse después de 30 días; **no** se borra sin una decisión aparte de retención.
-- La máquina de estados es una función pura en el núcleo, con pruebas de todas las transiciones (Codex).
+- **«Es solo una parada» vuelve a «En curso»**; nunca finaliza ni cancela el viaje.
+- **Sin cierre automático ni cancelación automática** (recomendación vigente para D-MR-3). Si el usuario no responde, el viaje sigue en «Por cerrar» y la notificación lo recuerda. Cualquier automatismo futuro queda marcado como «sin confirmar» y requiere revisión.
+- Cada transición queda como un registro de **solo agregar** con hora del reloj del teléfono y hora monotónica, origen y procedencia. Cancelar no borra: anula con motivo (`anulado`, `motivoAnulacion`, ya existentes en #57).
+- «Deshacer · 10 s» revierte la anulación con un registro nuevo. «Recuperar» queda disponible al menos 30 días; **no hay purga automática** sin una decisión aparte de retención.
+- **«Quedó guardado»** solo se muestra después de confirmar la escritura en el almacenamiento. Si la escritura falla, la pantalla lo dice.
+- La máquina de estados es una función pura en el núcleo. Pruebas (Codex):
+  - todas las transiciones, válidas e inválidas;
+  - recuperación tras cierre de la app y caída del proceso;
+  - interrupciones del GPS;
+  - cambios del reloj y de zona horaria;
+  - idempotencia de cada registro;
+  - reinicio del TRIP durante el viaje;
+  - cambio de vehículo con un viaje abierto, que se bloquea o se pide cerrar antes.
 
 ### 5.3 OCR (tablero y boleta)
 
 - **Motor:** ML Kit Text Recognition v2 con el modelo latino **incluido** en el APK (35 §20.6); sin nube.
 - **Tablero:** recorte guiado, filtro por cantidad de dígitos, lectura que no puede bajar respecto a la anterior y cotejo con el GPS («confirma contra el GPS»). El número **solo se propone**; el usuario confirma o corrige.
-- **Boleta:** OCR de litros y total; PDF417 solo si Deep Research confirma qué contiene el timbre (35 §7.4). «¿Llenaste el estanque?» define si la recarga sirve para medir el rendimiento lleno a lleno (ya contemplado en el modelo de #57).
+- **Boleta:** OCR de litros y total; PDF417 solo si Deep Research confirma qué contiene el timbre (35 §7.4). «¿Llenaste el estanque?» se registra según el contrato de intervalos y cargas parciales de A-91. Un intervalo válido mide el **rendimiento medio** del intervalo, **no** el consumo exacto de un viaje. No se obliga a llenar el estanque.
+- **Evidencia manual o documental:** se acepta escribir el dato o adjuntar otro documento, siempre con su procedencia. Un viaje incompleto se conserva tal cual, sin rellenar datos.
 - **Error al leer:** consejos (reflejo, distancia, linterna), reintentar, escribir a mano o usar los km del GPS. Nunca bloquea.
-- **Procedencia:** «leído de foto, confirmado por el usuario» (D-AND-5). Cómo se llama esto en pantalla depende de D-MR-4.
+- **Procedencia por partida:** «leído de foto, confirmado por el usuario» (D-AND-5). No hay una etiqueta global de «Comprobado» por tener una foto o una boleta (D-MR-4): cada partida (km, combustible, TAG, tiempo) muestra su propia procedencia.
 - **Fotos:** recodificadas sin EXIF (`foto.ts`); no se conservan por defecto (A-90 D-3).
 
 ### 5.4 Catálogo vehicular
@@ -232,29 +257,62 @@ Ninguna se resuelve en este plan: cada una es una decisión tuya (§8).
 
 - **Carga:** «Combustible simple» reutiliza las recargas de #57 (litros, total, lleno o no, fuente del precio `boleta`/`surtidor`/`declaracion`). Se agrega lugar opcional (texto o km de ruta, nunca coordenadas exportadas sin aviso).
 - **Precio de referencia para el estimado:** hoy manual (#20). La referencia CNE (A7b) requiere permiso comercial de la API, token solo en el servidor y autorización (D-MR-9). Sin conexión se usa el último precio guardado **con su fecha visible**; nunca se presenta como precio del día.
-- **Rendimiento:** de referencia (declarado o de C-1) para el estimado; medido lleno a lleno para el comprobado. Aprenderlo automáticamente depende de D-MR-5.
+- **Rendimiento:** de referencia (declarado o de C-1) para el estimado; medido por intervalos válidos según A-91, con cargas parciales admitidas. Usarlo como nuevo valor de referencia solo se **sugiere** y el usuario lo confirma, con versión y evidencia (D-MR-5).
 
 ### 5.6 TAG
 
 - **Hoy:** peajes manuales con tres estados (`null` = no sabe, `0` = declaró cero, monto), correcto según docs/04 §4.
 - **Plan:** A7b de 35: catálogo tarifario MOP geográfico y temporal; detección de cruces dirigidos con la traza GPS (pórtico, sentido, categoría, horario, feriados); falsos positivos y negativos medidos; reconciliación con la cartola. Hasta entonces, «con peajes» en el estimado solo puede mostrar un monto manual o «peajes sin calcular» (D-MR-10).
-- Depende del informe de Deep Research de #21 y del permiso de uso de la fuente.
+- Depende del permiso de uso de la fuente. Antes de pedir investigación nueva, se revisa lo ya investigado en #21 (A-86: no duplicar encargos).
 
 ### 5.7 Funcionamiento sin conexión
 
-- Todas las pantallas funcionan en modo avión: archivos dentro del APK, datos en el teléfono, OCR en el teléfono.
+- Todas las pantallas abren y guardan en modo avión: archivos dentro del APK, datos en el teléfono, OCR en el teléfono. **Envíos y consultas externas** (WhatsApp, Compartir, precio de referencia, rutas) necesitan conexión: sin red se guardan y quedan preparados, y la pantalla lo dice.
 - **Base durable:** SQLite nativo detrás de `Almacen` (etapa A3) antes de usar datos reales; traza GPS en persistencia nativa.
-- **«Por subir»:** sin cuentas no hay subida. Hasta A6, la lista muestra lo **pendiente de respaldo** (respaldo manual con Filesystem/Share) o se oculta (D-MR-8). Con A6, bandeja de salida con UUID, reintentos idempotentes y uniones sin conflicto, porque los registros son de solo agregar.
+- **«Por subir»:** sin cuentas no hay subida. Hasta A6, la lista muestra lo **pendiente de respaldo** solo si la app puede verificar ese estado (último respaldo manual comprobado con su huella); si no, se oculta. No se promete nube (D-MR-8). Con A6, bandeja de salida con UUID, reintentos idempotentes y uniones sin conflicto, porque los registros son de solo agregar.
 - **Precios sin conexión:** último valor guardado con fecha; si no hay ninguno, el costo queda incompleto (sin cero).
 
 ### 5.8 Cotizaciones
 
 - **Cotización simple:** tres pasos (viaje, cliente reciente, margen) que reutilizan `clientQuote.ts` y el motor. El viaje puede venir de un viaje registrado («Cotizar uno así»).
-- **Margen:** según A-50 (P = C/(1−m), sobre el precio de venta) salvo que decidas otra cosa (D-MR-7). Los chips del diseño (15, 25 y 35 %) reemplazan o se suman a los actuales (10, 15 y 20 %).
-- **IVA:** A-51 manda hasta la regla verificada (D-MR-6): «Precio total» y la leyenda «Esta cotización no es factura ni boleta.» en pantalla, PDF y WhatsApp.
+- **Margen:** según A-50 (P = C/(1−m), sobre el precio de venta) salvo que decidas otra cosa (D-MR-7). Con C = $37.000 y m = 25 %, P = 37.000 / 0,75 = $49.333,33… **antes de redondear**. Después se aplica la regla vigente de precio sugerido y precio final entero (A-81), sin fijar $49.333 como mínimo que garantice el 25 %. Se conservan los presets actuales (10, 15 y 20 %) hasta decidir los del diseño (15, 25 y 35 %).
+- **IVA:** A-51 manda hasta la regla verificada (D-MR-6): «Precio total» y la leyenda «Esta cotización no es factura ni boleta.» en pantalla, PDF y WhatsApp. Se retoman la investigación de #16 y la decisión pendiente del selector (D-7), sin activar IVA todavía.
 - **Envío:** WhatsApp con el enlace `wa.me` existente o la hoja de Compartir de Android; PDF guardado con Filesystem. Si el envío falla, la cotización queda guardada y se ofrece reintentar o compartir de otra forma (pantalla «Error general»).
-- **Numeración:** local en el teléfono hasta A6; correlativa en Supabase (A-47) cuando haya cuenta. Definir el puente de anónimos y la custodia de los diferidos (35 §19.2).
+- **Numeración:** local en el teléfono y **segregada** de la numeración de la nube hasta A6; correlativa en Supabase (A-47) cuando haya cuenta. Definir el puente de anónimos y la custodia de los diferidos (35 §19.2).
+- **Contratos y documentos:** MR7 necesita contratos económicos de la cotización (snapshot v3/v4 y procedencia), privacidad del cliente y **preservación del documento emitido** (no se recalcula ni se reescribe una cotización enviada). No se introducen clientes reales, sincronización ni credenciales sin autorización, ni se cambian formatos históricos.
 - **Sin costos internos al cliente** (A-14): el PDF y el mensaje no muestran costo ni ganancia.
+
+### 5.9 Capa de análisis económico (complemento de A-100)
+
+Aprobada por el propietario como **capa complementaria** («me parece, incluyelo como capa complementaria»; [registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271409537)). Lo aprobado es el **alcance funcional futuro**; los detalles siguientes son **propuestas técnicas** para revisión. La inspiración metodológica (costo logístico total, costo unitario y comparación costo/plazo) no trae al repositorio el trabajo académico ni sus tarifas, porcentajes, monedas o supuestos.
+
+**Qué entrega:**
+1. **Indicadores derivados de A-89:**
+   - costo por km y por hora total del servicio;
+   - costo por kg, caja, pallet o entrega, solo si el denominador es conocido, positivo y con unidad explícita;
+   - beneficio económico por hora y por km, distinguiendo la modalidad y el significado del resultado.
+
+   Un excedente de caja **no** se presenta como utilidad económica. Sin denominador o con datos parciales se muestra «no disponible» o «parcial», nunca cero.
+2. **Comparador de rutas o escenarios equivalentes:** mismo origen y destino, alcance, carga, ida o retorno, modalidad y precio cuando proceda. Compara distancia, duración total, costos de A-89 y sus diferencias.
+   - TAG y tiempos no confirmados siguen estimados o faltantes.
+   - Se pueden comparar rutas **escritas a mano**, sin API pagada.
+   - La valoración del tiempo en CLP/h es opcional y solo para el componente **incremental** no contabilizado en A-89. Nunca vuelve a sumar remuneración, ayudantes, gastos fijos ni horas ya imputadas. Sin valoración válida, costo y tiempo se comparan por separado.
+   - Ejemplo ficticio: A cuesta $8.500 y tarda 90 min; B cuesta $11.500 y tarda 50 min. Si los servicios son equivalentes y ambos costos excluyen el valor del tiempo, el umbral de indiferencia es $3.000 / (40/60 h) = **$4.500/h**.
+   - No se recomienda una ruta por ahorro si no es factible o segura.
+3. **Simulación antes de aceptar un flete:** esperas, carga, descarga, desvíos y variación del combustible o del TAG. La diferencia es el costo del escenario alternativo menos el del escenario base, con las **mismas fórmulas A-89**. Si se usa tiempo adicional × tarifa por hora, solo sobre el componente incremental pertinente. Se distingue el escenario estimado del viaje observado y conciliado.
+
+**Reglas:**
+- Sección opcional «Análisis del viaje» o «Comparar alternativas», sin preguntas obligatorias nuevas en la modalidad simplificada. **Nada mientras se conduce.**
+- No cambia el precio sugerido, los históricos ni el sello original. Consultar un histórico produce **cero escrituras**.
+- Los escenarios no se guardan como viajes reales y **no** alimentan la calibración. Si se guardan, van en registros separados y versionados.
+- Funciona sin conexión con datos manuales.
+
+**Ubicación en las etapas:**
+- MR5: indicadores sobre viajes y estimado vs real.
+- MR7: comparador y simulación antes de cotizar o aceptar.
+- MR8: comparaciones con datos asistidos (TAG, ruta y combustible de referencia).
+
+Codex hace las pruebas independientes cuando se autorice implementar, sin desviar su revisión actual de A1.
 
 ---
 
@@ -269,23 +327,28 @@ Cada etapa necesita **autorización propia** y entrega con datos ficticios hasta
 | **MR2 · Ciclo del viaje sin GPS** | Máquina de estados; inicio y cierre explícitos con mantener presionado; parada; cancelar con deshacer y 30 días; viaje con kilometraje (odómetro); cierre de viaje; historial simple | A2–A3 | MR1; D-MR-3 | Claude (estados y pantallas); Codex (pruebas de transiciones) |
 | **MR3 · GPS y modo conducción** | Servicio nativo de ubicación; recalculado; modo conducción; GPS interrumpido; Sin GPS; permiso denegado | A5 | MR2; A3 (persistencia); D-MR-2, D-MR-3 | Claude; Codex (pruebas en dispositivo) |
 | **MR4 · Cámara y lectura** | Lectura de tablero y de boleta; error al leer; combustible simple | A4 | MR2; D-AND-5; Deep Research de boletas (PDF417) | Claude; Codex (exactitud y controles) |
-| **MR5 · Tres costos e historial** | Estimado, recalculado y comprobado con la frase del cambio; estimado vs real; resumen del mes; rendimiento aprendido solo si D-MR-5 | A5–A4 | MR3, MR4; D-MR-4, D-MR-5; casos dorados de Codex | Codex (cálculo y casos dorados); Claude (pantallas) |
-| **MR6 · Registro con catálogo** | Búsqueda, mejor coincidencia, versiones como chips y valores de referencia con fuente; primer viaje «0 de 3» | A7b | C-1 aprobado (D-MR-11, A-60) | Claude; Deep Research (C-1); Codex (validación de datos) |
-| **MR7 · Cotización** | Cotización simple y completa; clientes recientes; PDF; WhatsApp y Compartir; error de envío | A7 | MR1; D-MR-6, D-MR-7 | Claude; Codex (regresión comercial 1.612) |
-| **MR8 · Datos asistidos** | Precio de referencia de combustible; TAG por cruces dirigidos; ruta prevista | A7b | Fuentes aprobadas (D-MR-9, D-MR-10, D-MR-12); MR3 para TAG | Claude (integración); Deep Research (fuentes); Codex (falsos positivos y negativos) |
-| **MR9 · Cuentas y «Por subir»** | Inicio con Google nativo, sesión segura y bandeja de salida | A6 | D-MR-8; clientes OAuth, migraciones y staging autorizados | Claude; Codex (RLS desde la app) |
+| **MR5 · Estados del costo, historial e indicadores** | Estimado y recalculado con la frase del cambio; procedencia por partida (D-MR-4); estimado vs real; resumen del mes; indicadores derivados (§5.9); rendimiento sugerido solo si D-MR-5 | A5–A4 | MR3, MR4; D-MR-4, D-MR-5; casos dorados de Codex | Codex (cálculo y casos dorados); Claude (pantallas) |
+| **MR6 · Registro con catálogo** | Búsqueda, mejor coincidencia, versiones como chips y valores de referencia con fuente; primer viaje «0 de 3» | A7b | Piloto C-1 verificado (D-MR-11, A-60); revisar primero las fuentes ya investigadas | Claude; Codex (validación de datos); Deep Research solo si falta evidencia |
+| **MR7 · Cotización y comparación** | Cotización simple y completa; clientes recientes locales; PDF; WhatsApp y Compartir; error de envío; comparador de escenarios y simulación (§5.9) | A7 | MR1, MR5; contratos económicos de la cotización; numeración local segregada; privacidad y preservación de documentos; D-MR-6, D-MR-7 | Claude; Codex (regresión comercial 1.612 y no doble conteo) |
+| **MR8 · Datos asistidos** | Precio de referencia de combustible; TAG por cruces dirigidos; ruta prevista; comparaciones con esos datos (§5.9) | A7b | Fuentes aprobadas (D-MR-9, D-MR-10, D-MR-12), revisando primero lo ya investigado (#20, #21, docs/12); MR3 para TAG | Claude (integración); Codex (falsos positivos y negativos); Deep Research solo si falta evidencia |
+| **MR9 · Cuentas y «Por subir»** | Diseño e integración de inicio con Google nativo, sesión segura y bandeja de salida. **No autoriza nube real**: cada paso de cuentas, migraciones o staging tiene su propia autorización | A6 | D-MR-8; clientes OAuth, migraciones y staging autorizados | Claude; Codex (RLS desde la app) |
 
-**Orden recomendado:** MR0 → MR1 → MR2 → MR3 → MR4 → MR5 → MR7 → MR6 → MR8 → MR9. MR6 y MR8 pueden avanzar en paralelo en cuanto lleguen sus fuentes. MR7 puede adelantarse después de MR1 si se prioriza la cotización.
+**Orden recomendado:** MR0 → MR1 → MR2 → MR3 → MR4 → MR5 → MR7 → MR6 → MR8 → MR9. MR6 y MR8 pueden avanzar en paralelo en cuanto lleguen sus fuentes. La cotización de MR7 puede adelantarse después de MR1 si se prioriza; su comparador y simulación esperan a MR5.
 
-**MVP comercial Modo Ruta = MR1 a MR7.** MR8 y MR9 mejoran la precisión y la continuidad, pero la app es útil sin ellos con datos manuales.
+**Candidato funcional manual = MR1 a MR7.** Es una app útil con datos manuales, **no** un lanzamiento comercial. Para lanzar faltan puertas separadas:
+- **G-1 Automatización mínima:** alcance aprobado de combustible, TAG y rutas (MR8 o una versión reducida).
+- **G-2 Validación económica real:** criterios de #12 con mediciones reales; las simulaciones no la sustituyen.
+- **G-3 Seguridad y privacidad:** MASVS, aviso de privacidad (#17), eliminación de datos y restauración probada.
+- **G-4 Piloto:** grupo reducido con distribución privada autorizada.
+- **G-5 Distribución (A8):** canal, cuenta de desarrollador, Data Safety de Play y autorización expresa.
 
 ### 6.1 Dependencias
 
 ```text
-A1 aceptada ─▶ MR1 ─▶ MR2 ─▶ MR3 ─▶ MR5
+A1 aceptada ─▶ MR1 ─▶ MR2 ─▶ MR3 ─▶ MR5 ─▶ MR7 (comparador y simulación)
                 │       │      └──────▶ MR8 (TAG por GPS)
                 │       └─▶ MR4 ─▶ MR5
-                └─▶ MR7
+                └─▶ MR7 (cotización sin comparador, si se adelanta)
 A3 (SQLite) ──▶ MR3 y cualquier dato real
 C-1 aprobado ─▶ MR6
 Fuentes CNE / MOP / rutas ─▶ MR8
@@ -309,39 +372,39 @@ Comunes a todas las etapas:
 |---|---|
 | MR0 | Las 14 decisiones respondidas y registradas en #43 y docs/07; contratos de estados y costos revisados por Codex; matriz de aceptación acordada |
 | MR1 | Prueba automática de que los componentes solo usan tokens. Contraste AA medido para cada par de colores usado. Toques de 48 px o más y botón principal de 60. Fuentes cargadas sin red, con licencias incluidas. El tamaño de fuente del sistema al 130 % no rompe pantallas. Lector de pantalla con nombres y estados. Botón Atrás y márgenes de sistema correctos. Sin colores literales fuera de `tokens.css` |
-| MR2 | Todas las transiciones probadas, incluidas las inválidas. Mantener presionado: se cancela al soltar antes de 1,5 s. Cancelado sin borrado, con deshacer de 10 s. Cerrar la app a mitad del viaje conserva el estado. Registros sellados de solo agregar, idénticos tras exportar e importar |
-| MR3 | Pantalla apagada y Maps o Waze abiertos durante 30 min en el S24 FE y un emulador. Interrupción visible si el sistema corta la captura. **Cero captura fuera del viaje**, verificado con el registro del servicio. Detención real al terminar. Revocación y ubicación aproximada manejadas. Tramo sin señal marcado como estimado. Sin formularios ni teclado en movimiento. Diferencia GPS/odómetro registrada. Batería medida e informada |
+| MR2 | Todas las transiciones probadas, incluidas las inválidas; los cuatro ejes no se contaminan entre sí. «Es solo una parada» nunca finaliza ni cancela. Sin cierre ni cancelación automáticos. Mantener presionado: se cancela al soltar antes de 1,5 s. Cancelado sin borrado, con deshacer de 10 s y sin purga automática. Cerrar la app o caer el proceso a mitad del viaje conserva el estado. Cambio de reloj y de zona horaria, idempotencia, reinicio del TRIP y cambio de vehículo probados. «Quedó guardado» solo tras escritura confirmada. Registros sellados de solo agregar, idénticos tras exportar e importar |
+| MR3 | Pantalla apagada y Maps o Waze abiertos durante 30 min en el S24 FE y un emulador. Interrupción visible si el sistema corta la captura. **Cero captura fuera del viaje**, verificado con el registro del servicio. Detención real al terminar. Revocación y ubicación aproximada manejadas. Tramo sin señal y sin evidencia registrado como desconocido, nunca con distancia inventada. Con velocidad desconocida no se cierra ni cancela nada. Sin formularios ni teclado en movimiento. Diferencia GPS/odómetro registrada. Batería medida e informada |
 | MR4 | Ningún número leído se guarda sin confirmación. La lectura de odómetro menor que la anterior se rechaza con aviso. Fotos sin EXIF. Funciona sin red. Tasa de acierto medida sobre un conjunto de prueba ficticio o autorizado. Procedencia correcta en cada dato |
-| MR5 | Los tres estados se calculan con el motor existente, sin fórmulas nuevas, con casos dorados de Codex. La frase del cambio suma exactamente la diferencia. Sin «Comprobado» si faltan las lecturas que exija D-MR-4. Un dato faltante nunca se muestra como cero. Rendimiento aprendido solo si D-MR-5, con calibración y validación separadas |
+| MR5 | Los estados del costo se calculan con el motor existente, sin fórmulas nuevas, con casos dorados de Codex; paridad A-89 intacta. La frase del cambio suma exactamente la diferencia. Procedencia por partida, sin etiqueta global de «Comprobado». Un viaje incompleto se conserva tal cual. Un dato faltante nunca se muestra como cero. Consultar históricos produce cero escrituras. Indicadores: divisores cero o ausentes dan «no disponible»; datos parciales se rotulan. Rendimiento sugerido solo si D-MR-5, con versión, evidencia, criterio de suficiencia y calibración separada de validación |
 | MR6 | Cada valor de referencia con fuente, fecha y versión. `null` cuando falta. La búsqueda encuentra con errores de escritura. Se puede seguir eligiendo solo el tipo |
-| MR7 | Regresión comercial 1.612/1.612. Precio entero (A-81). A-51 respetada. Sin costos internos en el PDF ni en el mensaje. Cotización guardada antes de enviar. Error de envío sin pérdida. Margen según D-MR-7 con casos dorados |
-| MR8 | Procedencia y fecha visibles en cada dato asistido. Falsos positivos y negativos del TAG medidos. Nada promovido a «cobro comprobado» sin cartola. Sin scraping ni credenciales del usuario. Token solo en el servidor. Último valor con fecha cuando no hay red |
+| MR7 | Regresión comercial 1.612/1.612. Precio entero (A-81). A-51 respetada. Sin costos internos en el PDF ni en el mensaje. Cotización guardada antes de enviar y documento emitido preservado. Error de envío sin pérdida. Margen según D-MR-7 con casos dorados (incluido 37.000 / 0,75). Numeración local segregada. Comparador: solo servicios equivalentes; pruebas de no doble conteo de tiempo, gastos fijos, ayudantes, TAG y retorno; umbral de indiferencia y empate; escenarios fuera de los viajes reales y de la calibración; funciona sin conexión con datos manuales |
+| MR8 | Procedencia y fecha visibles en cada dato asistido. La ruta prevista se invalida si cambian el origen o los tramos. Falsos positivos y negativos del TAG medidos. Nada promovido a «cobro comprobado» sin cartola. Sin scraping ni credenciales del usuario. Token solo en el servidor. Último valor con fecha cuando no hay red |
 | MR9 | Pruebas de RLS A/B y anónimo desde la app. Reintentos idempotentes sin duplicados. Datos de medición privados fuera de la nube salvo decisión explícita. Restauración sin el Keystore original |
 
 ---
 
 ## 8. Decisiones pendientes del propietario
 
-Recomendación de Claude en cada fila; **ninguna está aprobada**.
+Recomendación en cada fila, ajustada con la auditoría de GPT; **ninguna está aprobada** y cada una requiere tu decisión expresa.
 
 | ID | Pregunta | Recomendación |
 |---|---|---|
 | D-MR-1 | ¿Modo Ruta (oscuro) reemplaza a la v4 en la app Android? | Sí, solo en Android; la web conserva la v4 (D-AND-7). Registrar la aprobación de la ronda 2 por escrito, porque hoy solo consta en el lienzo |
-| D-MR-2 | ¿Pedir «Ubicación todo el tiempo» y «Actividad física»? | No por ahora: servicio en primer plano iniciado con «Iniciar» y permiso «mientras se usa» (35 §8.1). Evaluar «todo el tiempo» después, con la política de Play |
-| D-MR-3 | ¿Umbrales del modo conducción (10 km/h; bajo 3 km/h durante 5 s) y cierre automático a los 10 min? | Aceptar los umbrales como valores iniciales de experiencia, medidos en pruebas. Cierre automático marcado «cerrado sin confirmar», pendiente de revisión. Nunca abrir un viaje automáticamente |
-| D-MR-4 | ¿Qué significa «Comprobado» frente a D-AND-5? | Mostrar «Comprobado» solo con odómetro confirmado y recarga lleno a lleno con boleta. Guardar la procedencia real («leído de foto, confirmado por el usuario»). No usarlo para el cobro ni para el TAG |
-| D-MR-5 | ¿La app aprende el rendimiento sola («desde ahora calculamos con 9,1 km/L»)? | Proponerlo y que el usuario acepte; separar calibración de validación (A-91); exigir criterios de #12 y casos dorados antes de activarlo |
-| D-MR-6 | ¿La cotización muestra «+ IVA» y «Total con IVA»? | No hasta la regla verificada (A-51 y A-54): «Precio total» y la leyenda obligatoria |
-| D-MR-7 | ¿«¿Cuánto quieres ganar?» es margen sobre el precio (A-50) o recargo sobre el costo (como el ejemplo)? | Mantener A-50 y corregir el ejemplo: con 25 % el precio es $49.333, no $46.500. Elegir los presets (15/25/35 o 10/15/20) |
-| D-MR-8 | ¿Qué hace «Por subir» sin cuentas? | Mostrar «Pendiente de respaldo» hasta A6. La subida real llega con MR9 |
-| D-MR-9 | ¿Fuente del precio de combustible y frecuencia? | Manual con fecha hasta el informe de #20; luego referencia CNE vía Worker (A7b) con tu autorización |
-| D-MR-10 | ¿Fuente de peajes? | Manual hasta el informe de #21; luego catálogo MOP con cruces dirigidos (A7b) |
-| D-MR-11 | ¿Catálogo de vehículos? | Completar el piloto C-1 de A-60 (hasta 15 versiones con fuente) y autorizar su carga local; mientras tanto, solo tipo y datos declarados |
-| D-MR-12 | ¿Fuente de la ruta prevista (km y tiempo antes de salir)? | Km y minutos manuales o de un viaje anterior; evaluar opciones sin facturación (docs/12) mediante GPT y Deep Research; Google Routes sigue bloqueado |
-| D-MR-13 | ¿Barra inferior Inicio, Viajes, Cotizar, Ajustes? | Sí, en Modo Ruta. Combustible y Vehículo pasan a accesos rápidos de Inicio y a Ajustes |
-| D-MR-14 | ¿Desgaste y depreciación por km? | Sin valor por defecto: dato declarado o ayuda de cálculo con los gastos del usuario (docs/26 §2.6); el $60 del diseño es solo un ejemplo |
+| D-MR-2 | ¿Pedir «Ubicación todo el tiempo» y «Actividad física»? | No por defecto: servicio en primer plano visible durante un viaje iniciado explícitamente, con permiso «mientras se usa» (35 §8.1). Evaluar «todo el tiempo» después, con la política de Play |
+| D-MR-3 | ¿Umbrales del modo conducción (10 km/h; bajo 3 km/h durante 5 s) y cierre automático a los 10 min? | Umbrales solo como hipótesis de experiencia, con precisión e histéresis, sujetas a prueba. **Sin** cierre automático y **sin** cancelación con velocidad desconocida; «Es solo una parada» no finaliza. Sin GPS, flujo manual con confirmación de estar detenido. Nunca abrir un viaje automáticamente |
+| D-MR-4 | ¿Qué significa «Comprobado» frente a D-AND-5? | Procedencia **por partida**, sin etiqueta global de «Comprobado» por foto, boleta ni lleno a lleno: un intervalo válido mide el rendimiento medio, no el consumo exacto del viaje. Admitir evidencia manual o documental, cargas parciales y conciliación del TAG; conservar los históricos aunque estén incompletos |
+| D-MR-5 | ¿La app aprende el rendimiento sola («desde ahora calculamos con 9,1 km/L»)? | Solo **sugerido** y confirmado por el usuario, con versión y evidencia; calibración separada de validación (#12) y criterio de suficiencia; las cargas parciales válidas cuentan, sin obligar a llenar el estanque |
+| D-MR-6 | ¿La cotización muestra «+ IVA» y «Total con IVA»? | No por ahora: mantener A-51. Retomar la investigación de #16 y la decisión pendiente del selector (D-7), sin activar IVA |
+| D-MR-7 | ¿«¿Cuánto quieres ganar?» es margen sobre el precio (A-50) o recargo sobre el costo (como el ejemplo)? | Margen sobre el precio (A-50). El ejemplo exacto es 37.000 / 0,75 = 49.333,33… antes de redondear; aplicar la regla vigente de precio sugerido y precio final entero, sin fijar 49.333 como mínimo que garantice el 25 %. Conservar 10/15/20 % hasta decidir los presets |
+| D-MR-8 | ¿Qué hace «Por subir» sin cuentas? | Guardado local, y «pendiente de respaldo» solo si el estado es verificable; sin prometer nube hasta MR9 |
+| D-MR-9 | ¿Fuente del precio de combustible y frecuencia? | Manual con fecha; luego referencia CNE sujeta a fuente, licencia y seguridad (A7b) con tu autorización |
+| D-MR-10 | ¿Fuente de peajes? | Manual; luego catálogo MOP con cruces dirigidos, fecha y clase, y conciliación con la cartola (A7b) |
+| D-MR-11 | ¿Catálogo de vehículos? | Piloto C-1 de A-60 con hasta 15 versiones verificadas antes de importar, sin confundir el piloto con un catálogo comercial; mientras tanto, solo tipo y datos declarados |
+| D-MR-12 | ¿Fuente de la ruta prevista (km y tiempo antes de salir)? | Km y minutos manuales o de un recorrido anterior revisado, que se invalida si cambian el origen o los tramos; un proveedor sin facturación solo tras aprobación; Google Routes sigue bloqueado |
+| D-MR-13 | ¿Barra inferior Inicio, Viajes, Cotizar, Ajustes? | Sí, la navegación de la ronda 3, visible solo después de completar el alta. Combustible y Vehículo pasan a accesos rápidos de Inicio y a Ajustes |
+| D-MR-14 | ¿Desgaste y depreciación por km? | Sin coeficientes inventados ni valor por defecto; conservar los estados de A-89 y ofrecer una ayuda opcional con los gastos del usuario (docs/26 §2.6); el $60 del diseño es solo un ejemplo |
 
-Además siguen pendientes, fuera de este plan: el **nombre comercial** (y reemplazar `[Nombre]`), la **política de retención** de viajes cancelados después de 30 días y el **aviso de privacidad** (#17) antes de distribuir.
+Además siguen pendientes, fuera de este plan: el **nombre comercial** (y reemplazar `[Nombre]`), la **política de retención** de viajes cancelados (sin purga automática mientras tanto) y el **aviso de privacidad** (#17) antes de distribuir.
 
 ---
 
@@ -369,4 +432,29 @@ Además siguen pendientes, fuera de este plan: el **nombre comercial** (y reempl
 - No se subieron al repositorio los archivos de diseño ni el prototipo.
 - No se hizo investigación externa de dominio (A-86).
 
-**Siguiente paso:** auditoría de GPT de este documento, revisión de Codex de los contratos propuestos (§5.2, §7) y decisiones D-MR del propietario (MR0).
+**Siguiente paso:** decisiones D-MR del propietario (MR0) y revisión de Codex de los contratos propuestos (§5.2, §5.9, §7) **cuando termine su frente de A1**.
+
+---
+
+## 11. Cambios de la versión 2
+
+Incorporados de la [auditoría de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7271458454) (favorable como base; no aprueba implementar ni cierra MR0) y del complemento económico de A-100:
+- **§5.9 nueva:** capa de análisis económico, ubicada en MR5, MR7 y MR8.
+- **§5.2:**
+  - cuatro ejes de estado separados;
+  - «Es solo una parada» vuelve a «En curso» (corrige la flecha del diagrama anterior);
+  - sin cierre ni cancelación automáticos;
+  - sin purga de cancelados;
+  - «quedó guardado» solo tras escritura confirmada;
+  - pruebas de recuperación, reloj, idempotencia, TRIP y cambio de vehículo.
+- **§5.1:** un tramo sin señal y sin evidencia es desconocido, sin distancia inventada; umbrales con histéresis; flujo manual sin GPS.
+- **§5.3 y §5.5:** procedencia por partida; un intervalo válido mide el rendimiento medio; se respetan los intervalos y las cargas parciales de A-91.
+- **§5.7:** enviar y consultar datos externos necesita conexión.
+- **§5.8:** cálculo exacto del ejemplo de margen; presets 10/15/20 % hasta decidir; contratos, numeración segregada y preservación de documentos en MR7.
+- **§6:**
+  - candidato funcional manual (MR1–MR7) separado del lanzamiento;
+  - puertas G-1 a G-5;
+  - MR9 no autoriza nube real;
+  - MR6 y MR8 revisan primero las fuentes ya investigadas.
+- **§8:** recomendaciones de D-MR-2 a D-MR-14 alineadas con la auditoría; siguen pendientes de tu decisión.
+- La reutilización porcentual sigue siendo una **ESTIMACIÓN**.
