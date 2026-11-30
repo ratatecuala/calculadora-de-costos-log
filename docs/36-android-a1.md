@@ -58,6 +58,14 @@ El e2e daba 2 fallos «motores idénticos — distintos»: la huella de contrato
 - `tests/a1-version-motor.test.ts` falla si el motor cambia sin actualizar la huella.
 - Resultado: e2e de medición 145 OK y 0 fallos; interoperabilidad Chromium↔CLI en ambos sentidos; Vitest 1010/1010.
 
+### 4.1 Zod 4 y herramientas (A-99)
+
+Con la decisión **A-99** (30-11, [#43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7270097496)) se integró en esta rama la evaluación del [PR #68](https://github.com/ratatecuala/calculadora-de-costos-log/pull/68): Zod 4.6.7 (corrige GHSA-mrhx-c7xc-m3w5), vite 6.4.6, vitest 4.1.12, @vitejs/plugin-react 4.7.0 y vite-node 3.2.4. `npm audit`: 0 vulnerabilidades.
+
+- Segunda excepción controlada en #57: `src/medicion/repositorio.ts` solo puede diferir en las dos líneas de `z.record` con clave explícita. `npm run android:bases` lo comprueba sustituyendo esas líneas sobre el original (3 controles negativos comprobados).
+- Ajustes de Zod 4 en `src/shared/cargo.ts` y `src/shared/resources.ts` (`invalid_type_error` → `error`). Sin cambios de fórmulas ni sellos.
+- Para reinstalar dependencias desde cero usar `npm ci` (funciona con el npm de Node 22). Para cambiar dependencias, `npx npm@11.6.2 install`, porque npm 10.9 falla al resolver este árbol.
+
 ## 5. Instrucciones para el propietario (Windows 11)
 
 Copia también en la carpeta del proyecto: `android-a1/instrucciones-apk.md`.

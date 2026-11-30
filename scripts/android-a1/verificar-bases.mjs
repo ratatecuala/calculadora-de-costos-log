@@ -20,6 +20,13 @@ const CAMBIOS_A1 = new Set(['src/medicion/main.tsx', 'src/medicion/ui.tsx', 'src
  *  (`scripts/campo/archivo.js#versionMotor`). La etiqueta y todo el resto del archivo, idénticos. */
 const HUELLA = 'src/shared/campo/huella.js';
 const ARCHIVOS_MOTOR = ['engine/inputs.ts', 'engine/measures.ts', 'engine/rounding.ts', 'engine/types.ts'];
+/** A-99: segunda excepción en #57, por Zod 4. `src/medicion/repositorio.ts` puede diferir SOLO en estas dos
+ *  líneas (`z.record` con clave explícita); el resto del archivo debe ser idéntico byte a byte. */
+const REPOSITORIO = 'src/medicion/repositorio.ts';
+const CAMBIOS_ZOD4 = [
+  ['    datos: z.record(z.unknown()),', '    datos: z.record(z.string(), z.unknown()),'],
+  ['        procedencia: z.record(procedenciaSchema),', '        procedencia: z.record(z.string(), procedenciaSchema),'],
+];
 
 function git(...args) {
   const resultado = spawnSync('git', args, { encoding: 'utf8' });
@@ -44,7 +51,7 @@ function cotejar(rev, rutas, excluir = new Set()) {
   return n;
 }
 const nA89 = cotejar(A89, ['src/engine', 'src/web/session.ts', 'src/web/storage.ts', 'src/shared/snapshot.ts', 'src/shared/modalidad.ts', 'docs/casos-dorados-a89', 'scripts/aceptacion-a89']);
-const nMed = cotejar(MEDICION, ['src/medicion', 'src/shared/campo'], new Set([...CAMBIOS_A1, HUELLA]));
+const nMed = cotejar(MEDICION, ['src/medicion', 'src/shared/campo'], new Set([...CAMBIOS_A1, HUELLA, REPOSITORIO]));
 
 // Excepción A-98, comprobada línea a línea.
 {
@@ -59,6 +66,19 @@ const nMed = cotejar(MEDICION, ['src/medicion', 'src/shared/campo'], new Set([..
     && actual.replace(patron, '') === original.replace(patron, '');
   if (!ok) { fallas++; console.log(`✖ ${HUELLA}: solo se admite cambiar el SHA-256 de VERSION_MOTOR a la identidad real (${real})`); }
   else console.log(`✔ ${HUELLA}: única diferencia con #57 = SHA-256 de VERSION_MOTOR → identidad real del motor (${etiqueta}, ${real.slice(0, 12)}…)`);
+}
+// Excepción A-99, comprobada sustituyendo exactamente las dos líneas autorizadas sobre el original de #57.
+{
+  const original = git('show', `${MEDICION}:${REPOSITORIO}`).stdout.replace(/\r\n/g, '\n');
+  const actual = readFileSync(REPOSITORIO, 'utf8').replace(/\r\n/g, '\n');
+  let esperado = original;
+  let ok = true;
+  for (const [antes, despues] of CAMBIOS_ZOD4) {
+    if (original.split('\n').filter((l) => l === antes).length !== 1) ok = false;
+    esperado = esperado.replace(`\n${antes}\n`, `\n${despues}\n`);
+  }
+  if (!ok || actual !== esperado) { fallas++; console.log(`✖ ${REPOSITORIO}: solo se admiten las dos líneas de z.record de A-99`); }
+  else console.log(`✔ ${REPOSITORIO}: única diferencia con #57 = las dos líneas de z.record de A-99 (Zod 4)`);
 }
 console.log(`${fallas === 0 ? '✔' : '✖'} ${nA89} archivos de #65 y ${nMed} de #57 cotejados; ${fallas} diferencia(s).`);
 console.log(`  Cambios intencionales de A1 en medición (no cotejados): ${[...CAMBIOS_A1].join(', ')}`);
