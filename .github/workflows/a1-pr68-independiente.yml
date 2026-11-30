@@ -1,0 +1,340 @@
+name: A1 · Auditoría independiente PR68
+on:
+  push:
+    branches: ['codex/a1-pr68-auditoria']
+permissions:
+  contents: read
+jobs:
+  dependencias-pr68:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 575d024ab0913159d7f4dde41cbf7ba828553013
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Instalación reproducible y versiones fijadas
+        run: |
+          npm ci --no-fund --no-audit
+          node - <<'JS'
+          const p=require('./package.json');
+          const exact={zod:'4.6.7',vite:'6.4.6',vitest:'4.1.12','vite-node':'3.2.4','@vitejs/plugin-react':'4.7.0'};
+          for(const [name,want] of Object.entries(exact)){
+            const got=p.dependencies?.[name] ?? p.devDependencies?.[name];
+            if(got!==want) throw Error(name+' esperado '+want+', observado '+got);
+            console.log(name,require(name+'/package.json').version);
+          }
+          JS
+      - name: Auditoría npm completa y de producción
+        run: |
+          npm audit
+          npm audit --omit=dev
+      - name: Contratos, unitarias y compilaciones web
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+          VITE_FF_MEDICION=1 npm run build:medicion
+  medicion:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 575d024ab0913159d7f4dde41cbf7ba828553013
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Preparar Chromium de pruebas y espacio de red local
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa-navegador" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa-navegador/node_modules/.bin/playwright" install chromium --only-shell
+          sudo ip netns add medicion
+          sudo ip -n medicion link set lo up
+      - name: Cotejar bases y evidencia histórica sin usar las expectativas del candidato
+        run: |
+          set -euo pipefail
+          git diff --exit-code 3dfd932835c6b91c370b389254e3375b48c1516b HEAD -- src/engine src/web/session.ts src/web/storage.ts src/shared/snapshot.ts src/shared/modalidad.ts docs/casos-dorados-a89 scripts/aceptacion-a89
+          git diff --exit-code 751b7184fcc7b1690514963ca3ff4d79a4cb3e6c HEAD -- scripts/ci-medicion/fixtures/antes-de-a92.json
+          npm run android:bases
+          node --input-type=module <<'JS'
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync} from 'node:fs';
+          const files=['engine/inputs.ts','engine/measures.ts','engine/rounding.ts','engine/types.ts'];
+          const hash=createHash('sha256').update(JSON.stringify(files.map(p=>[p,readFileSync('src/'+p,'utf8').replace(/\r\n/g,'\n')]))).digest('hex');
+          const path='src/shared/campo/huella.js';
+          const original=execFileSync('git',['show','751b7184fcc7b1690514963ca3ff4d79a4cb3e6c:'+path],{encoding:'utf8'});
+          if (hash!=='24bcfed637c2d43e8c8dcb19f37b8fd776c6871e50a1c8a00fcb05b71646407f' || original.replace('5743dc911be5b04764a5686b706924fd706870f9f991584c1e6f501688f24677', hash)!==readFileSync(path,'utf8')) throw Error('Los bytes no representan la excepción única A-98');
+          console.log('Delta único A-98 comprobado por el host independiente');
+          JS
+      - name: Flujos reales de medición en Chromium móvil y escritorio
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/ci-medicion/local.sh env VITE_FF_MEDICION=1 npm run build:medicion
+          bash scripts/ci-medicion/local.sh bash scripts/ci-medicion/navegador.sh
+      - name: Cotejo externo de H1 H2 H3 y paridad en Chromium de escritorio
+        run: |
+          set -euo pipefail
+          VITE_FF_MEDICION=1 VITE_ENSAYO_A89=1 npm run build:medicion
+          python3 -m http.server 5197 --bind 127.0.0.1 --directory dist-medicion > "$RUNNER_TEMP/http.log" 2>&1 & srv=$!
+          NODE_PATH="$RUNNER_TEMP/qa-navegador/node_modules" node - <<'JS' &
+          const {chromium}=require('playwright');
+          (async()=>{
+            const b=await chromium.launch({args:['--remote-debugging-port=9222']});
+            const p=await b.newPage();
+            await p.goto('http://127.0.0.1:5197/ensayo-a89.html');
+            await p.waitForFunction(()=>!!window.__ensayoA89);
+            require('node:fs').writeFileSync(process.env.RUNNER_TEMP+'/cdp-listo','ok');
+            await new Promise(resolve=>b.once('disconnected',resolve));
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          browser=$!
+          trap 'kill "$browser" "$srv" 2>/dev/null || true' EXIT
+          for i in {1..30}; do test -f "$RUNNER_TEMP/cdp-listo" && break; sleep 1; done
+          test -f "$RUNNER_TEMP/cdp-listo"
+          export A1_EVIDENCIA="$RUNNER_TEMP/historicos-a1.json"
+          python3 docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const digest=s=>createHash('sha256').update(s).digest('hex');
+          const rows=JSON.parse(fs.readFileSync(process.env.A1_EVIDENCIA)).historicos;
+          const fixtures=JSON.parse(fs.readFileSync('docs/casos-dorados-a89/historicos-y-cambio.json')).historicos;
+          assert.equal(rows.length,3); assert.equal(new Set(rows.map(r=>r.archivo)).size,3);
+          for(const [i,{archivo,host,enWebView:v}] of rows.entries()){
+            const raw=JSON.stringify(fixtures[i].entrada,null,1);
+            const wrapped=JSON.stringify([{id:'historico',internal:fixtures[i].entrada}],null,1);
+            assert.equal(host,digest(raw)); assert.equal(host,v.recibido); assert.equal(digest(wrapped),v.antes); assert.equal(v.antes,v.despues); assert.equal(v.escrituras,0);
+            console.log(archivo,'SHA256 recibido',host,'antes y después',v.antes,'escrituras',v.escrituras);
+          }
+          JS
+  regresion:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 575d024ab0913159d7f4dde41cbf7ba828553013
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Vitest completo con la configuración por defecto
+        run: npm test
+      - name: Compilar ambas configuraciones
+        run: |
+          npm run build
+          VITE_FF_MODALIDADES_A89=1 npm run build -- --outDir "$RUNNER_TEMP/dist-a89"
+      - name: Oráculo inalterado y adaptador del producto
+        run: |
+          python3 docs/casos-dorados-a89/verificar.py
+          python3 docs/casos-dorados-a89/test_aceptar.py
+          python3 docs/casos-dorados-a89/aceptar.py scripts/aceptacion-a89/producto.mjs
+      - name: Instalar navegador de ensayo
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install chromium --only-shell
+          echo "NODE_PATH=$RUNNER_TEMP/qa/node_modules" >> "$GITHUB_ENV"
+      - name: Históricos en interfaz y almacenamiento con A-89 activo
+        env:
+          VITE_FF_MODALIDADES_A89: '1'
+        run: node scripts/aceptacion-a89/historial-local.mjs
+      - name: Regresión comercial de navegador con datos ficticios
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          vite=./node_modules/.bin/vite
+          $vite --host 127.0.0.1 --port 5181 --strictPort > "$RUNNER_TEMP/legado.log" 2>&1 & p1=$!
+          VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5182 --strictPort > "$RUNNER_TEMP/carga.log" 2>&1 & p2=$!
+          VITE_FF_CARGA_RECURSOS=1 $vite --host 127.0.0.1 --port 5183 --strictPort > "$RUNNER_TEMP/modulos.log" 2>&1 & p3=$!
+          VITE_FF_MODALIDADES_A89=1 $vite --host 127.0.0.1 --port 5184 --strictPort > "$RUNNER_TEMP/a89.log" 2>&1 & p4=$!
+          VITE_FF_MODALIDADES_A89=1 VITE_FF_INTEGRACION_CARGA=1 $vite --host 127.0.0.1 --port 5185 --strictPort > "$RUNNER_TEMP/ambas.log" 2>&1 & p5=$!
+          trap 'kill "$p1" "$p2" "$p3" "$p4" "$p5" 2>/dev/null || true' EXIT
+          base=http://127.0.0.1
+          for port in 5181 5182 5183 5184 5185; do curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "$base:$port/" -o /dev/null; done
+          node scripts/aceptacion-a89/interfaz.mjs "$base:5184" "$base:5181" "$base:5185"
+          VERIFICAR_PDF=1 node scripts/e2e-flujo-completo.mjs "$base:5181"
+          node scripts/e2e-precio-entero.mjs "$base:5181"
+          node scripts/e2e-integracion.mjs "$base:5182"
+          node scripts/e2e-integracion.mjs "$base:5181" --sin-flag
+          node scripts/e2e-numeros.mjs "$base:5182" "$base:5181"
+          node scripts/e2e-modulos.mjs "$base:5183" "$base:5181"
+  cuenta-local:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: prueba-local-efimera
+        ports:
+          - '127.0.0.1:55433:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '55433'
+      PGUSER: postgres
+      PGPASSWORD: prueba-local-efimera
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 575d024ab0913159d7f4dde41cbf7ba828553013
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Guardado, copia y reintento v4 en PostgreSQL 17 desechable
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = "127.0.0.1"
+          test "$(psql -XAt -d postgres -c "select current_setting('server_version_num')::int / 10000")" = 17
+          for esquema in staging todas; do
+            export PGDATABASE="ensayo_a89_${esquema}"
+            createdb "$PGDATABASE"
+            psql -Xq -v ON_ERROR_STOP=1 -f scripts/diseno/stub-supabase.sql
+            archivos=(supabase/migrations/*.sql)
+            if [[ "$esquema" == staging ]]; then archivos=(supabase/migrations/20261118*.sql); fi
+            for archivo in "${archivos[@]}"; do psql -Xq -v ON_ERROR_STOP=1 -f "$archivo"; done
+            psql -Xq -v ON_ERROR_STOP=1 -c "insert into auth.users values ('00000000-0000-4000-8000-00000000000a','ensayo@prueba.invalid')"
+            ./node_modules/.bin/vite-node scripts/aceptacion-a89/cuenta-v4.ts
+          done
+      - name: Regresión SQL de precio entero, carga I-2 e históricos v3
+        run: |
+          python3 -u scripts/diseno/precio-entero/probar-mutaciones.py
+          bash scripts/diseno/i2/ensayar-i2.sh
+          bash scripts/diseno/i2/probar-i2.sh
+          MIGRACIONES=staging bash scripts/diseno/v3/ensayar-v3.sh
+          MIGRACIONES=todas bash scripts/diseno/v3/ensayar-v3.sh
+  inventario:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 575d024ab0913159d7f4dde41cbf7ba828553013
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Informe npm total y de producción
+        run: |
+          for args in "" "--omit=dev"; do
+            npm audit $args --json > "$RUNNER_TEMP/npm-audit.json" || test $? -eq 1
+            node -e "const r=require(process.env.RUNNER_TEMP+'/npm-audit.json'); if(!r.metadata?.vulnerabilities) process.exit(1); console.log(r.metadata.vulnerabilities); for(const [k,v] of Object.entries(r.vulnerabilities)) console.log(k,v.severity)"
+          done
+      - name: Dependencias incluidas en el JS web del ensayo
+        run: |
+          VITE_FF_MEDICION=1 VITE_ENSAYO_A89=1 ./node_modules/.bin/vite build --config vite.medicion.config.ts --sourcemap=hidden
+          python3 - <<'PY'
+          import glob,json
+          paths=glob.glob('dist-medicion/assets/*.js.map')
+          assert paths, "Sin mapas"
+          files={s for p in paths for s in json.load(open(p))['sources']}
+          for path in paths:
+              sm=json.load(open(path))
+              for source, code in zip(sm['sources'],sm.get('sourcesContent',[])):
+                  if 'node_modules/' not in source and code and ('from "zod"' in code or "from 'zod'" in code): print('Importador de Zod en el bundle:',source)
+          for pkg in ['zod','vite','vitest','tinypool','esbuild','@vitest/mocker']:
+              found=[s for s in files if '/node_modules/'+pkg+'/' in s]
+              print(pkg, len(found), 'modulos en los mapas del bundle de ensayo')
+          PY
+      - name: Resolver Maven de debug y herramientas declaradas, sin compilar APK
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ./node_modules/.bin/cap sync android
+          cd android
+          echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          echo 'distributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c' >> gradle/wrapper/gradle-wrapper.properties
+          cat > "$RUNNER_TEMP/a1-inventario.gradle" <<'GRADLE'
+          gradle.projectsEvaluated {
+              def root = gradle.rootProject
+              root.tasks.register('inventarioA1') {
+                  doLast {
+                      def mods = new TreeSet()
+                      def configs = [android:root.project(':app').configurations.getByName('debugRuntimeClasspath'), herramientas:root.buildscript.configurations.getByName('classpath')]
+                      configs.each { scope, cfg ->
+                          cfg.resolvedConfiguration.rethrowFailure()
+                          cfg.incoming.resolutionResult.allComponents.each { c ->
+                              if (c.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
+                                  mods.add(scope + '|' + c.id.group + ':' + c.id.module + '@' + c.id.version)
+                              }
+                          }
+                      }
+                      assert !mods.isEmpty()
+                      new File(System.getenv('RUNNER_TEMP'), 'a1-maven.txt').text = mods.join('\n') + '\n'
+                  }
+              }
+          }
+          GRADLE
+          bash gradlew --no-daemon -q -I "$RUNNER_TEMP/a1-inventario.gradle" inventarioA1
+      - name: Consultar OSV con las versiones Maven resueltas
+        run: |
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          deps=pathlib.Path(os.environ['RUNNER_TEMP'],'a1-maven.txt').read_text().splitlines()
+          findings=0
+          for i in range(0,len(deps),200):
+              batch=deps[i:i+200]
+              queries=[{'package':{'ecosystem':'Maven','name':d.split('|',1)[1].rsplit('@',1)[0]},'version':d.rsplit('@',1)[1]} for d in batch]
+              req=urllib.request.Request('https://api.osv.dev/v1/querybatch',data=json.dumps({'queries':queries}).encode(),headers={'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as response: results=json.load(response)['results']
+              assert len(results)==len(batch)
+              for dep,result in zip(batch,results):
+                  ids=[v['id'] for v in result.get('vulns',[])]
+                  findings+=len(ids)
+                  print(dep, ' '.join(ids) if ids else '-')
+          print('RESUMEN MAVEN',len(deps),'coordenadas;',findings,'coincidencias OSV')
+          PY
+  contrato:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 575d024ab0913159d7f4dde41cbf7ba828553013
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/qa-navegador" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa-navegador/node_modules/.bin/playwright" install chromium --only-shell
+          sudo ip netns add medicion
+          sudo ip -n medicion link set lo up
+      - name: Interoperabilidad Chromium y CLI de campo
+        run: bash scripts/ci-medicion/local.sh node scripts/campo/probar-interoperabilidad.mjs
+      - name: Aislamiento de paquete comercial y medición con material ficticio
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/ci-medicion/local.sh npm run build -- --sourcemap=hidden
+          bash scripts/ci-medicion/local.sh env VITE_FF_MEDICION=1 npm run build:medicion -- --sourcemap=hidden
+          bash scripts/ci-medicion/local.sh node scripts/ci-medicion/paquetes.mjs
+          if bash scripts/ci-medicion/local.sh node_modules/.bin/vite build --config vite.medicion.config.ts > "$RUNNER_TEMP/sin-flag.log" 2>&1; then exit 1; fi
+          grep -F DESACTIVADA "$RUNNER_TEMP/sin-flag.log"
