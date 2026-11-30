@@ -455,6 +455,7 @@ Acordado en la [revisión de coordinación sobre `9cd99de`](https://github.com/r
 - Se distingue la **restauración de un JSON ficticio en instalación limpia** (A1) de la **portabilidad cifrada** (A2/A3), que debe estar probada antes de usar datos reales.
 - El mínimo de WebView se declara **por proveedor y versión exacta**, tras reproducirlo en el equipo mínimo y en uno actualizado. Mientras falte un equipo, el resultado físico queda **pendiente**.
 - D-AND y la autorización de programación siguen siendo decisiones del propietario.
+- **Criterios definitivos de aceptación de A1** (matriz A1-01 en adelante: construcción reproducible con SHA-256, compatibilidad minSdk 29/target 36 con WebView por equipo, hashes que prueban el motor y las referencias de #59 sin cambios): [acta de Codex y Claude Code en #66](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7267067860). Referencias fijadas también para el comparador: #59 `1a6c54b` y #61 `34637f9`.
 
 ### 20.2 Versiones mínimas
 - Propuesta para la primera evaluación: **minSdk 29 (Android 10)**, **targetSdk y compileSdk 36**. Que Play exija target 36 no fija el Android mínimo.
