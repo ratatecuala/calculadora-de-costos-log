@@ -599,3 +599,5 @@ Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-c
 | ID | Decisión | Alcance |
 |---|---|---|
 | A-93 | Actualizar **exclusivamente** el Worker privado `medicion-privada` en Cloudflare con `b84cfe4` | Plan gratuito y costo $0; misma URL, usuario y contraseña; preservar los registros del dispositivo; observabilidad desactivada; verificar acceso protegido, sin conexión, persistencia y respaldos; conservar la vuelta a la versión anterior. **No** modificar Supabase, la calculadora comercial ni `main`. Detenerse ante cualquier riesgo de cobro o pérdida de información. Documentar y entregar resultados |
+
+**A-93, ejecución (29-11-2026, 21:24 hora de Chile):** Worker actualizado con el secreto conservado, observabilidad apagada y costo $0. La versión anterior queda disponible para volver atrás. Resultados en docs/34 §4.3 (rama de #57).
