@@ -1,0 +1,36 @@
+name: Ensayo de campo de dos días · Vitest
+
+on:
+  pull_request:
+    branches: ['codex/fase-0b-instrumento-campo']
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ensayo-campo-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  regresion:
+    if: github.event.pull_request.number == 62 && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Obtener el commit del ensayo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias bloqueadas
+        run: npm ci
+      - name: Ejecutar Vitest completo con el contrato de campo
+        run: |
+          sudo ip netns add ensayo
+          sudo ip -n ensayo link set lo up
+          sudo ip netns exec ensayo sudo -u "$(id -un)" env HOME="$HOME" PATH="$PATH" CI=true npm test -- --reporter=verbose

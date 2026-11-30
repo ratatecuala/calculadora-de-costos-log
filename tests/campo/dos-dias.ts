@@ -9,13 +9,23 @@ const plantilla = new URL('../../datos/pruebas-campo/plantilla-economica.json', 
 const sim = (valor: number): Dato => [valor, 'SIMULADO'];
 const corte: Corte = { fecha: '2026-11-08', odometro: 1120 };
 
-// Libro auxiliar del ensayo. El contrato #55 guarda litros por recarga y precio por viaje.
-const compras = [
-  { dia: '2026-11-10', lleno: true,  km: 1120, litros: 35, precio: 1100 },
-  { dia: '2026-11-10', lleno: false, km: 1160, litros: 4,  precio: 1200 },
-  { dia: '2026-11-11', lleno: false, km: 1260, litros: 8,  precio: 1400 },
-  { dia: '2026-11-11', lleno: true,  km: 1360, litros: 12, precio: 1500 },
-];
+// Este CSV contiene solo datos ficticios y campos simples sin comillas.
+const libro = new URL('../../datos/pruebas-campo/ensayo-dos-dias-recargas.csv', import.meta.url);
+const [cabecera, ...filas] = readFileSync(libro, 'utf8').trimEnd().split(/\r?\n/);
+assert.equal(cabecera, 'fecha_hora,tipo,odometro_km,litros,precio_clp_l,total_clp,fuente');
+const compras = filas.map(fila => {
+  const campos = fila.split(',');
+  assert.equal(campos.length, 7);
+  const [fechaHora, tipo, km, litros, precio, total, fuente] = campos;
+  assert.ok(fechaHora && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-03:00$/.test(fechaHora));
+  assert.ok(tipo === 'lleno' || tipo === 'parcial');
+  assert.equal(fuente, 'SIMULADO');
+  assert.ok([km, litros, precio, total].every(campo => campo && /^\d+(?:\.\d+)?$/.test(campo)));
+  return {
+    dia: fechaHora.slice(0, 10), instante: Date.parse(fechaHora), lleno: tipo === 'lleno',
+    km: Number(km), litros: Number(litros), precio: Number(precio), total: Number(total),
+  };
+});
 
 function intervalo(): Intervalo {
   return {
@@ -97,6 +107,45 @@ export function registrarDosDias(it: (nombre: string, ejecutar: () => void) => u
       ['validacion', 1, 10, 'SIMULADO', null, 'insuficiente'],
     ]);
     assert.equal(resumen.repetidos, 3);
+  });
+
+  it('los llenos enmarcan los cuatro viajes y cada parcial cae dentro de su viaje', () => {
+    assert.deepEqual(compras.map(r => r.lleno), [true, false, false, true]);
+    for (const compra of compras) assert.equal(compra.total, compra.precio * compra.litros);
+    const viajes = Object.values(tramos).map(t => preparar(t).ficha.observacion);
+    for (let n = 1; n < viajes.length; n++) {
+      const anterior = viajes[n - 1]!;
+      const siguiente = viajes[n]!;
+      assert.ok(Date.parse(anterior.fin!) < Date.parse(siguiente.inicio!));
+      assert.equal(anterior.odometroFinal![0], siguiente.odometroInicial![0]);
+    }
+    assert.ok(compras[0]!.instante < Date.parse(viajes[0]!.inicio!));
+    assert.equal(compras[0]!.km, viajes[0]!.odometroInicial![0]);
+    for (const n of [1, 2]) {
+      const compra = compras[n]!;
+      const viaje = viajes[n]!;
+      assert.ok(Date.parse(viaje.inicio!) < compra.instante && compra.instante < Date.parse(viaje.fin!));
+      assert.ok(viaje.odometroInicial![0] < compra.km && compra.km < viaje.odometroFinal![0]);
+    }
+    assert.ok(Date.parse(viajes[3]!.fin!) < compras[3]!.instante);
+    assert.equal(viajes[3]!.odometroFinal![0], compras[3]!.km);
+  });
+
+  it('el presupuesto sellado sobreestima en +25 % los litros del único intervalo de validación', () => {
+    const previstos = Object.values(tramos).map(t => {
+      const { sello } = preparar(t);
+      assert.ok(Date.parse(sello.fecha) < compras[0]!.instante);
+      assert.deepEqual(sello.plan.kmL, sim(8));
+      assert.equal(evaluar(t).conciliacionIndependiente.totalComparable, null);
+      assert.ok(sello.resultado.litrosEstimados !== null);
+      return sello.resultado.litrosEstimados;
+    });
+    assert.deepEqual(previstos, [2.5, 10, 12.5, 5]);
+    const presupuestados = previstos.reduce((suma, valor) => suma + valor, 0);
+    const observado = medirIntervalo(intervalo());
+    assert.ok(observado);
+    assert.deepEqual([presupuestados, observado.litros], [30, 24]);
+    assert.equal(100 * (presupuestados - observado.litros) / observado.litros, 25);
   });
 
   it('el precio de cada viaje valora sus litros estimados y nunca la compra completa', () => {
