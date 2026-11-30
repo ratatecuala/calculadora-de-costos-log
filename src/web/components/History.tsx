@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { esPrecioLegado, formatPrecioCliente, isSnapshotV2, type JobRecord, type JobStatus } from '../../shared/clientQuote';
 import { FEATURE_FLAGS } from '../featureFlags';
-import { readSnapshot } from '../../shared/snapshot';
+import { CoberturaGuardada } from './CoberturaGuardada';
 import { formatDate } from '../format';
 import type { JobPatch, QuoteRepository } from '../storage';
 
@@ -18,12 +18,6 @@ interface Props {
   onOpen: (job: JobRecord) => void;
   /** Aviso opcional sobre el historial local (p. ej., copiarlo a la cuenta). */
   banner?: ReactNode;
-}
-
-function ModalidadGuardada({job}: {job: JobRecord}) {
-  const r = readSnapshot(job.internal);
-  if (!r.ok) return <span className="tag tag-warn">Registro interno ilegible</span>;
-  return <span className="tag">{r.view.modalidad === null ? 'Sin modalidad registrada' : r.view.modalidad === 'simplificada' ? 'Simplificada' : 'Detallada'}</span>;
 }
 
 export function History({ repository, onOpen, banner }: Props) {
@@ -82,7 +76,7 @@ export function History({ repository, onOpen, banner }: Props) {
                 {job.clientName} · {job.originLabel} → {job.destinationLabel}
               </span>
             </div>
-            {FEATURE_FLAGS.modalidadesA89 ? <ModalidadGuardada job={job} /> : null}
+            {FEATURE_FLAGS.modalidadesA89 ? <CoberturaGuardada job={job} /> : null}
             {job.internal.costType !== 'estimado' ? <span className="tag tag-missing">Costo parcial</span> : null}
             {/* A-81: precio histórico con decimales, visible solo para el dueño; el valor no se modificó. */}
             {esPrecioLegado(job.netPrice) ? (

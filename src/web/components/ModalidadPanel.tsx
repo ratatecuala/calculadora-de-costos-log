@@ -1,8 +1,10 @@
 import type { Bounded, ItemId } from '../../engine/types';
 import { IDS_PARTIDA, mostrarMedida, type EstadoPartida } from '../../engine/modalidad';
 import { formatClp } from '../../engine/rounding';
+import { DECLARACIONES_DIRECTAS, esPartidaDirecta } from '../../shared/modalidad';
 import { COMPONENTES, type Composicion } from '../modalidadDraft';
 import type { QuoteSession, RouteComputation } from '../session';
+import { AvisosComposicion } from './CoberturaGuardada';
 import { Fold } from './Fold';
 
 const NOMBRES: Record<ItemId, string> = {
@@ -55,12 +57,16 @@ export function ComposicionCostos({ session }: { session: QuoteSession }) {
         }} />{ETIQUETAS[op]}</label>)}
     </fieldset>;
   }
-  return <Fold summary="Qué incluyen mis tarifas">
-    <p className="sub">Marca los conceptos que ya están incluidos en tus tarifas por hora y por kilómetro.</p>
-    {opciones('fijos', COMPONENTES.fijos)}{opciones('desgaste', COMPONENTES.desgaste)}
-    {c.fijos.includes('mantenciones') && c.desgaste.includes('mantenciones') ? <p className="warn">Las mantenciones figuran en ambas tarifas. Cuéntalas una sola vez.</p> : null}
-    {c.desgaste.includes('depreciacion') ? <p className="warn">La depreciación corresponde a los gastos fijos.</p> : null}
-  </Fold>;
+  return <>
+    <Fold summary="Qué incluyen mis tarifas">
+      <p className="sub">Marca los conceptos que ya están incluidos en tus tarifas por hora y por kilómetro.</p>
+      {opciones('fijos', COMPONENTES.fijos)}{opciones('desgaste', COMPONENTES.desgaste)}
+    </Fold>
+    <AvisosComposicion composicion={{
+      fijos: session.getSnapshot().estadosPartidas?.gastosFijos === 'excluido_usuario' ? [] : c.fijos,
+      desgaste: session.getSnapshot().estadosPartidas?.desgaste === 'excluido_usuario' ? [] : c.desgaste,
+    }} />
+  </>;
 }
 
 type Modal = NonNullable<RouteComputation['modal']>;
@@ -79,19 +85,20 @@ export function CoberturaPartidas({ session, modal }: { session: QuoteSession; m
     {IDS_PARTIDA.map((id) => {
       const estado = modal.cobertura[id];
       const excluir = id === 'desgaste' || id === 'gastosFijos';
-      const esCero = id === 'peajes' ? (s.params.tolls ?? 0) === 0 : id === 'ayudantes' ? s.params.helpers === 0 : id === 'otros' && s.params.otherCosts === 0;
+      const editable = esPartidaDirecta(id) && (s.params[DECLARACIONES_DIRECTAS[id].campo] ?? 0) === 0;
       return <div className="modal-partida" key={id}>
         <strong>{NOMBRES[id]}</strong><span>{ESTADO[estado]}</span>
-        {esCero ? <label className="field">Declaración de {NOMBRES[id].toLowerCase()}
+        {editable ? <label className="field">Declaración de {NOMBRES[id].toLowerCase()}
           <select value={estado} onChange={(e) => {
-            const declaracion = e.target.value as EstadoPartida;
-            if (id === 'peajes') session.setParams({ tolls: declaracion === 'desconocido' ? null : 0 });
-            if (id === 'otros') session.setParams({ otherCosts: 0 });
-            if (id === 'ayudantes') session.setParams({ helpers: 0 });
-            session.establecerEstadoPartida(id, declaracion);
+            const valor = e.currentTarget.value;
+            if (valor === 'desconocido' || valor === 'cero_declarado' || valor === 'no_aplicable') {
+              session.declararPartida(id, valor);
+            }
           }}>
             {estado === 'cero_inicial_sin_confirmar' || estado === 'incluido' ? <option value={estado}>{ESTADO[estado]}</option> : null}
-            {(['desconocido', 'cero_declarado', 'cero_comprobado', 'no_aplicable'] as const).map((v) => <option value={v} key={v}>{ESTADO[v]}</option>)}
+            <option value="desconocido">Desconocido</option>
+            <option value="cero_declarado">Cero declarado</option>
+            <option value="no_aplicable">No aplica · {DECLARACIONES_DIRECTAS[id].motivo}</option>
           </select>
         </label> : null}
         {excluir && estado !== 'excluido_modalidad' ? <button type="button" className="link-btn"
@@ -109,8 +116,8 @@ export function DesgloseModal({ session, modal }: { session: QuoteSession; modal
   return <section className="card">
     <h2 className="sec">Desglose</h2>
     <AvisoExclusiones modal={modal} />
-    {linea('Costo operativo', medidas.operativo)}
-    {linea('Costo antes de tu remuneración, incluidos los fijos', medidas.antes_meta_costo)}
+    {linea(modal.cobertura.desgaste === 'excluido_usuario' ? 'Costo operativo sin desgaste' : 'Costo operativo', medidas.operativo)}
+    {medidas.antes_meta_costo && linea('Costo antes de tu remuneración, incluidos los fijos', medidas.antes_meta_costo)}
     {linea('Meta de remuneración', measures.R)}
     {linea('Base para el precio', medidas.base)}
     {Object.values(session.getSnapshot().origins).some((o) => o.tipo === 'ejemplo') ? <p className="notice">Hay valores del ejemplo ficticio.</p> : null}
@@ -123,7 +130,7 @@ export function ResultadosModal({ modal }: { modal: Modal }) {
   if (m.saldo === null) return null;
   return <div className="results">
     {([['Saldo tras desembolsos', m.saldo], ['Excedente operativo', m.excedente],
-       ['Resultado antes de tu remuneración, incluidos los fijos', m.antes_meta_resultado],
+       [m.antes_meta_resultado ? 'Resultado antes de tu remuneración, incluidos los fijos' : 'Resultado con fijos (fuera del cálculo)', m.antes_meta_resultado],
        ['Resultado sobre tu meta', m.sobre_meta]] as const).map(([nombre, medida]) =>
       <div className="ln" key={nombre}><span>{nombre}</span><strong className="num">{textoMedida(medida)}</strong></div>)}
   </div>;

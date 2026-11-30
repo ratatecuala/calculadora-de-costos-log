@@ -17,7 +17,10 @@
  * cotización emitida: v1, v2 y v3 se leen tal como se guardaron.
  */
 import { z } from 'zod';
-import { ESTADOS_PARTIDA, IDS_PARTIDA as idsModal } from './modalidad';
+import {
+  DECLARACIONES_DIRECTAS, ESTADOS_PARTIDA, IDS_PARTIDA as idsModal, esPartidaDirecta,
+  type EstadoPartida, type PartidaDirecta,
+} from './modalidad';
 import {
   MAX_SUMMARY_CHARS,
   capacityEstimateSchema,
@@ -230,6 +233,35 @@ const economicoV4 = economiaSchema.extend({
   parametros: z.object(parametrosShape).partial({ fixedPerHour: true, wearPerKm: true }).strict(),
 }).strict();
 
+function procedenciaDirectaValida(
+  id: PartidaDirecta, estado: EstadoPartida, parametros: z.output<typeof economicoV4>['parametros'],
+): boolean {
+  const {campo, motivo} = DECLARACIONES_DIRECTAS[id];
+  const directo = parametros[campo];
+  if (estado === 'no_aplicable') {
+    return directo.valor === 0 && directo.procedencia.clase === 'declarado' &&
+      directo.procedencia.fuente.tipo === 'usuario' && directo.procedencia.fuente.detalle === motivo;
+  }
+  // Con ayudantes presentes, el importe puede faltar o ser cero por la tarifa.
+  // La cantidad conocida conserva su propio valor y procedencia.
+  const dato = id === 'ayudantes' && directo.valor !== null && directo.valor > 0 ? parametros.helperFee : directo;
+  const {clase, fuente} = dato.procedencia;
+  switch (estado) {
+    case 'desconocido':
+    case 'cero_inicial_sin_confirmar':
+      return dato.valor === null && clase === 'faltante';
+    case 'cero_declarado':
+      return dato.valor === 0 && clase === 'declarado' && fuente.tipo === 'usuario';
+    case 'cero_comprobado':
+      return dato.valor === 0 && clase === 'comprobado' && fuente.tipo === 'comprobante' && !!fuente.detalle?.trim();
+    case 'incluido':
+      return dato.valor !== null;
+    default:
+      // La coherencia de las exclusiones se verifica junto con la modalidad.
+      return true;
+  }
+}
+
 export const snapshotV4Schema = z.object({
   ...commonShape, schemaVersion: z.literal(4), formulaVersion: version,
   missing: z.array(z.string().min(1).max(MAX_MISSING_CHARS)).max(MAX_MISSING_ITEMS),
@@ -249,8 +281,16 @@ export const snapshotV4Schema = z.object({
     if (excluida && e.composicion[componentes].length) fallo('Composición de partida excluida');
   }
   const categorias = {combustible:'desembolso',peajes:'desembolso',ayudantes:'desembolso',otros:'desembolso',desgaste:'desgaste',gastosFijos:'fijo',remuneracion:'remuneracion'};
+  // La cobertura se conserva incluso cuando A-38 impide guardar los importes.
+  // El costo guardado es anterior a la remuneración objetivo.
+  const faltantesDelCosto = new Set<string>();
   for (const id of idsModal) {
     const estado = e.estadoPartidas[id];
+    if (esPartidaDirecta(id) && !procedenciaDirectaValida(id, estado, e.parametros)) {
+      fallo('El estado de ' + id + ' no concuerda con su procedencia');
+    }
+    const falta = estado === 'desconocido' || estado === 'cero_inicial_sin_confirmar';
+    if (id !== 'remuneracion' && falta) faltantesDelCosto.add(id);
     const exclusion = e.exclusiones.find(x => x.partida === id);
     if ((estado === 'excluido_usuario') !== (exclusion?.motivo === 'usuario') ||
         (estado === 'excluido_modalidad') !== (exclusion?.motivo === 'modalidad') ||
@@ -260,12 +300,14 @@ export const snapshotV4Schema = z.object({
       if (filas?.length || s.missing.includes(id)) fallo('Partida excluida presente');
     } else if (filas) {
       const f = filas[0];
-      const falta = estado === 'desconocido' || estado === 'cero_inicial_sin_confirmar';
       if (filas.length !== 1 || !f || f.categoria !== categorias[id] || falta !== (f.monto === null) ||
           (['cero_declarado','cero_comprobado','no_aplicable'].includes(estado) && f.monto !== 0) ||
           (f.monto !== null && f.monto < 0)) fallo('Monto de partida incoherente');
     }
   }
+  if (s.missing.length !== faltantesDelCosto.size || new Set(s.missing).size !== faltantesDelCosto.size ||
+      s.missing.some(id => !faltantesDelCosto.has(id))) fallo('Los faltantes del costo no coinciden con la cobertura');
+  if (s.costType !== (faltantesDelCosto.size ? 'cotaInferior' : 'estimado')) fallo('El tipo de costo no coincide con la cobertura');
   if (e.partidas?.some(p => !idsModal.some(id => id === p.id))) fallo('Partida desconocida');
 });
 

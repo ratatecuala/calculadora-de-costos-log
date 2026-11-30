@@ -1,12 +1,12 @@
 # Calculadora y cotizador de fletes — nombre pendiente
 
-> **A-89 · rama experimental (29-11-2026, Chile).** Modalidades comerciales tras `VITE_FF_MODALIDADES_A89`, apagada por defecto. [Alcance y reproducción](docs/a89-experimental.md).
+> **A-89 · revisión de auditoría (29-11-2026, Chile).** El [PR experimental #65](https://github.com/ratatecuala/calculadora-de-costos-log/pull/65) documenta la trazabilidad del formulario, los controles de consistencia de v4 y los avisos privados del historial. La función sigue apagada por defecto. [Regresión y ensayo de cuenta local](docs/a89-experimental.md).
 
 > **Tercera ronda (26-11-2026):** [consolidación y auditoría GPT](docs/33-tercera-ronda-fase-0.md). #55/#56 CI verificadas; #57 integración y acceso privado pendientes; #12 objetivos iniciales aprobados con calendario flexible. No autoriza despliegue.
 
 > **Segunda ronda (26-11-2026):** [consolidación y revisión GPT](docs/30-segunda-ronda-fase-0.md). A-88 v3 en rama, CI verde verificada; #55/#56 requieren correcciones y pruebas; TAG #21 investigado sin integración. D-1–D-7 y siguiente implementación pendientes de autorización.
 
-> **A-89 — dirección aprobada, no implementada:** modalidad simplificada (predeterminada, costo operativo del viaje) y detallada (opcional, costo económico integral), ambas con el mismo motor, cotizaciones e historial. [Registro](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7182307655).
+> **A-89 — decisión de diseño:** modalidad simplificada (predeterminada, costo operativo del viaje) y detallada (opcional, costo económico integral), ambas con el mismo motor, cotizaciones e historial. [Registro](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7182307655).
 
 > **Continuidad 26-11-2026 (A-88):** snapshot v3 con procedencia de cada dato económico, implementado en la rama y ensayado en local sin migración ([28](docs/28-snapshot-v3-procedencia.md)); diseño de la herramienta de medición en el teléfono, PROPUESTO ([29](docs/29-herramienta-medicion.md)). Antes: [primera ronda consolidada](docs/27-consolidacion-fase-0.md): Deep Research #20, A-87 de Claude y PR #55 de Codex. Objetivo económico 10 %; método y muestra pendientes. No integrar #55 hasta corregir hallazgos y verificar regresión.
 

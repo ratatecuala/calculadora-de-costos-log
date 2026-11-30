@@ -11,3 +11,17 @@ export const ESTADOS_PARTIDA = [
 ] as const;
 export type EstadoPartida = (typeof ESTADOS_PARTIDA)[number];
 export type Cobertura = Record<ItemId, EstadoPartida>;
+
+/** Motivos privados ofrecidos al declarar que una partida no corresponde a este servicio. */
+export const DECLARACIONES_DIRECTAS = {
+  peajes: { campo: 'tolls', motivo: 'El recorrido no pasa por peajes ni TAG' },
+  ayudantes: { campo: 'helpers', motivo: 'El servicio se realiza sin ayudantes' },
+  otros: { campo: 'otherCosts', motivo: 'El servicio no requiere otros desembolsos' },
+} as const;
+
+export type PartidaDirecta = keyof typeof DECLARACIONES_DIRECTAS;
+export type DeclaracionDirecta = 'desconocido' | 'cero_declarado' | 'no_aplicable';
+
+export function esPartidaDirecta(id: ItemId): id is PartidaDirecta {
+  return Object.hasOwn(DECLARACIONES_DIRECTAS, id);
+}

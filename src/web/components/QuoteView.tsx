@@ -3,6 +3,8 @@ import { esPrecioLegado, formatPrecioCliente, PRECIO_LEGADO_AVISO, toClientQuote
 import { googleMapsDirectionsUrl } from '../../shared/mapsUrl';
 import { readSnapshot } from '../../shared/snapshot';
 import { CloudQuoteRepository, type QuoteShare } from '../cloud/quotes';
+import { FEATURE_FLAGS } from '../featureFlags';
+import { CoberturaGuardada } from './CoberturaGuardada';
 import { formatDate } from '../format';
 import type { QuoteRepository } from '../storage';
 
@@ -56,6 +58,7 @@ export function QuoteView({ job, repository, onBack }: Props) {
           {PRECIO_LEGADO_AVISO}
         </p>
       ) : null}
+      {FEATURE_FLAGS.modalidadesA89 ? <CoberturaGuardada job={job} detalle /> : null}
       <InternalCargo job={job} />
       {repository instanceof CloudQuoteRepository ? <SharePanel repository={repository} jobId={job.id} /> : null}
       <QuoteDocument q={q} />
@@ -277,4 +280,3 @@ function InternalCargo({ job }: { job: JobRecord }) {
     </div>
   );
 }
-
