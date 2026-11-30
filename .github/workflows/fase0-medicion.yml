@@ -2,7 +2,7 @@ name: Fase 0 · Medición móvil
 
 on:
   pull_request:
-    branches: ['claude/determined-volta-q9xvli']
+    branches: ['claude/determined-volta-q9xvli', 'claude/medicion-telefono']
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -14,7 +14,12 @@ concurrency:
 
 jobs:
   medicion:
-    if: github.event.pull_request.number == 57 && github.event.repository.private == false
+    if: >-
+      github.event.repository.private == false &&
+      (github.event.pull_request.number == 57 ||
+       (github.base_ref == 'claude/medicion-telefono' &&
+        github.head_ref == 'codex/a92-auditoria-alta-integrada' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
