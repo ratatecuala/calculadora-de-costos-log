@@ -22,11 +22,13 @@ jobs:
           npm ci --no-fund --no-audit
           node - <<'JS'
           const p=require('./package.json');
+          const installed=JSON.parse(require('node:child_process').execFileSync('npm',['ls','--depth=0','--json'],{encoding:'utf8'})).dependencies;
           const exact={zod:'4.6.7',vite:'6.4.6',vitest:'4.1.12','vite-node':'3.2.4','@vitejs/plugin-react':'4.7.0'};
           for(const [name,want] of Object.entries(exact)){
-            const got=p.dependencies?.[name] ?? p.devDependencies?.[name];
-            if(got!==want) throw Error(name+' esperado '+want+', observado '+got);
-            console.log(name,require(name+'/package.json').version);
+            const declared=p.dependencies?.[name] ?? p.devDependencies?.[name];
+            const got=installed?.[name]?.version;
+            if(declared!==want || got!==want) throw Error(name+' esperado '+want+', declarado '+declared+', instalado '+got);
+            console.log(name,got);
           }
           JS
       - name: Auditoría npm completa y de producción
