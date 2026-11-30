@@ -38,7 +38,7 @@ if ((Sha ($utf8.GetBytes($text))) -ne '0af2deed509402f8c3ad687e272be615a20d5f368
 $root = Join-Path $env:LOCALAPPDATA 'FletesA1'
 $drive = New-Object IO.DriveInfo([IO.Path]::GetPathRoot($root))
 Write-Host ("Disco disponible: {0:N1} GiB. Estimación para una ejecución completa: 45-65 GiB. Reserva sugerida: 70 GiB." -f ($drive.AvailableFreeSpace/1GB))
-if ($drive.AvailableFreeSpace -lt 45GB) { throw 'Menos de 45 GiB disponibles para imágenes, perfiles y dos compilaciones.' }
+if ($drive.AvailableFreeSpace -lt 45GB) { Write-Warning 'Espacio inferior a la estimación inicial. El uso efectivo depende de los componentes ya instalados.' }
 Get-Command winget.exe -ErrorAction Stop | Out-Null
 if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { Install-Tool 'Git.Git' }
 $node = Get-Command node.exe -ErrorAction SilentlyContinue
