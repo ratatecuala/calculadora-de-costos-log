@@ -614,7 +614,7 @@ Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-c
 
 ## Directiva del 29-11-2026 (hora de Chile): MVP Android primero (A-95)
 
-Comunicada por el propietario en el hilo del proyecto el 29-11-2026, 22:51 hora de Chile. Registro literal en #43. **APROBADA como dirección estratégica**; la migración efectiva **no** está autorizada.
+Comunicada por el propietario en el hilo del proyecto el 29-11-2026, 22:51 hora de Chile. Registro literal en [#43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7266593612). **APROBADA como dirección estratégica**; la migración efectiva **no** está autorizada.
 
 Texto literal del propietario:
 
