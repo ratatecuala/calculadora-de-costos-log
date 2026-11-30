@@ -68,6 +68,9 @@ Con la decisión **A-99** (30-11, [#43](https://github.com/ratatecuala/calculado
 
 ## 5. Instrucciones para el propietario (Windows 11)
 
+> **Todavía no ejecutar.** El propietario pidió trabajar solo en la nube (A-98). Instalar programas o compilar en el notebook o la torre requiere su autorización local explícita. La APK que se acepte se compila desde un **commit auditado** (SHA fijo) con el script de torre autorizado que mantiene Codex, nunca desde la punta móvil de la rama.
+
+
 Copia también en la carpeta del proyecto: `android-a1/instrucciones-apk.md`.
 
 ### 5.1 Preparar el computador (una sola vez, todo gratis)
@@ -81,13 +84,13 @@ Abrir **PowerShell** y pegar, una línea a la vez:
 cd $HOME\Documents
 git clone https://github.com/ratatecuala/calculadora-de-costos-log.git
 cd calculadora-de-costos-log
-git checkout claude/android-a1
+git checkout <SHA auditado>
 npm ci
 npm run android:apk
 ```
 La primera vez tarda entre 5 y 15 minutos. Al final aparece la ruta de `salida-android\medicion-a1-debug.apk`.
 
-Para una versión nueva de la rama: `git pull` y luego `npm ci` y `npm run android:apk`.
+`<SHA auditado>` es el commit que Codex reauditó y el propietario aprobó para compilar (hoy candidato `1a4ea72`, pendiente de reauditoría). Para un candidato nuevo: `git fetch origin`, `git checkout <nuevo SHA auditado>`, `npm ci` y `npm run android:apk`. No usar `git pull`.
 
 ### 5.3 Instalar en el Samsung Galaxy S24 FE
 1. Conectar el teléfono por USB. En el aviso del teléfono, elegir «Transferir archivos».
@@ -104,7 +107,7 @@ Para una versión nueva de la rama: `git pull` y luego `npm ci` y `npm run andro
 3. Equipo de bajos recursos: «Medium Phone», imagen API 33; en «Advanced settings», RAM 2048 MB y 2 núcleos.
 4. Encender el emulador y **arrastrar el archivo APK** sobre su ventana para instalarlo.
 
-### 5.5 Prueba del motor A-89 (A1-02, opcional para el propietario)
+### 5.5 Prueba del motor A-89 (A1-02, obligatoria para la aceptación)
 Con la app abierta en el teléfono (depuración USB activada) o en el emulador:
 ```
 npm run android:conectar
@@ -112,7 +115,7 @@ python docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mj
 ```
 Con `A1_EVIDENCIA=archivo.json`, el adaptador guarda además el entorno de la WebView (versión, BigInt, Object.hasOwn) y, por cada histórico H1–H3, el SHA-256 de los bytes leídos en el computador (`host`) junto a las lecturas hechas **dentro de la WebView** (`enWebView.recibido`, `antes`, `despues`, `escrituras`). Se cumple si `host = recibido`, `antes = despues` y `escrituras = 0`; el adaptador lo **coteja en el host** y detiene la aceptación ante cualquier discrepancia (control negativo comprobado). Así la conservación se demuestra en Android, no solo en el archivo del computador (observación de Codex). Va por un canal aparte porque la captura de `aceptar.py` exige claves exactas.
 
-Requiere Python 3 (https://www.python.org). Debe terminar sin errores. Codex o Claude pueden guiar este paso.
+Requiere Python 3 (https://www.python.org). Debe terminar sin errores. **No es opcional**: ninguna prueba del acta lo es, aunque la ejecute Codex o Claude guiando al propietario.
 
 ## 6. Qué queda fuera
 Cámara, OCR, GPS, mapas, Supabase, cuentas, firma de publicación, Play Store y «Modo Ruta». Ver etapas A2 en adelante en [35 §15](35-arquitectura-android.md).
