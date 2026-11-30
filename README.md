@@ -266,3 +266,7 @@ Es una **regla permanente** (A-48, ver [AGENTS.md](AGENTS.md) §10):
 - Cada avance material (función, decisión, arquitectura, despliegue, prueba, bloqueo o hito) actualiza este README en el mismo PR o commit.
 - La versión de la portada de GitHub (`main`) se sincroniza con un **PR exclusivamente documental**, que fusiona solo el propietario.
 - No hay monitorización automática: lo actualiza el agente cada vez que trabaja en el repositorio.
+
+## Reproducción de A-99 en la nube
+
+Esta rama conserva el [diferencial original](scripts/auditoria-a99/diferencial.ts) y el [flujo de regresión](.github/workflows/a99-diferencial.yml) sobre `1a4ea72deb2a621ad0f6069bdbf91c503818b55f`. La aceptación Android requiere dos compilaciones y la misma APK en los seis perfiles del acta. [Instrucciones de la torre](https://github.com/ratatecuala/calculadora-de-costos-log/blob/3409bef8f48ca531a3df7c9472d0d3853e0e699e/docs/36-android-a1.md).
