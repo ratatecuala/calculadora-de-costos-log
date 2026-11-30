@@ -12,9 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          ref: d13c64b4898bc53ee12c0d03006d60f5914a66f9
           fetch-depth: 0
           persist-credentials: false
+      - name: Control positivo en checkout completo
+        run: node scripts/android-a1/verificar-bases.mjs
       - name: Dos alteraciones ficticias en copia desechable
         run: |
           set -eu
@@ -32,7 +34,7 @@ jobs:
           base57=751b7184fcc7b1690514963ca3ff4d79a4cb3e6c
           git init -q "$RUNNER_TEMP/parcial"
           cd "$RUNNER_TEMP/parcial"
-          git fetch -q --depth=1 "file://$GITHUB_WORKSPACE" 25140001f002e0882bdd905808557f17f4af7ae6
+          git fetch -q --depth=1 "file://$GITHUB_WORKSPACE" d13c64b4898bc53ee12c0d03006d60f5914a66f9
           git checkout -q --detach FETCH_HEAD
           git fetch -q --depth=1 "file://$GITHUB_WORKSPACE" "$base57"
           git cat-file -e "$base57^{commit}"
