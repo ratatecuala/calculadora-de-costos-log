@@ -6,6 +6,8 @@
  * - Usuario y contraseña (Basic Auth) exigidos en TODAS las respuestas: `/`, cada archivo de `assets/`,
  *   `sw.js`, rutas inexistentes, métodos no permitidos y errores. Sin respaldo público.
  * - Falla cerrado: sin el secreto `MEDICION_BASIC_AUTH` no sirve nada (503), nunca abre el sitio.
+ * - Acceso abierto TEMPORAL (A-94): solo si la variable `MEDICION_ACCESO_ABIERTO` vale exactamente "1"
+ *   se omite la contraseña. El código y el secreto se conservan; al borrar la variable vuelve la contraseña.
  * - HTTPS obligatorio fuera de localhost (redirección 308 y HSTS).
  * - Sin Supabase, sin analítica, sin APIs externas, sin almacenamiento en el servidor: los datos viven
  *   solo en el navegador del teléfono. Revocar la contraseña NO borra las copias locales (docs/31 §5).
@@ -21,6 +23,8 @@ export interface ArchivoIncrustado {
 export interface EnvMedicion {
   /** «usuario:contraseña», solo como secreto del Worker en Cloudflare. Nunca en el repositorio. */
   MEDICION_BASIC_AUTH?: unknown;
+  /** A-94, temporal: "1" (exacto) desactiva la contraseña. Cualquier otro valor o ausencia la mantiene. */
+  MEDICION_ACCESO_ABIERTO?: unknown;
 }
 
 const REALM = 'medicion-privada';
@@ -79,18 +83,21 @@ export function crearWorkerMedicion(archivos: Record<string, ArchivoIncrustado>)
         url.protocol = 'https:';
         return conSeguridad(new Response(null, { status: 308, headers: { Location: url.toString() } }), false);
       }
-      const esperado = typeof env.MEDICION_BASIC_AUTH === 'string' ? env.MEDICION_BASIC_AUTH : '';
-      if (!esperado || !esperado.includes(':')) {
-        return conSeguridad(texto(503, 'Herramienta privada no configurada.'), https);
-      }
-      const dado = decodificarBasic(request.headers.get('Authorization') ?? '');
-      if (!mismoSecreto(dado, esperado)) {
-        return conSeguridad(
-          texto(401, 'Herramienta privada. Se requiere usuario y contraseña.', {
-            'WWW-Authenticate': `Basic realm="${REALM}", charset="UTF-8"`,
-          }),
-          https,
-        );
+      const abierto = env.MEDICION_ACCESO_ABIERTO === '1';
+      if (!abierto) {
+        const esperado = typeof env.MEDICION_BASIC_AUTH === 'string' ? env.MEDICION_BASIC_AUTH : '';
+        if (!esperado || !esperado.includes(':')) {
+          return conSeguridad(texto(503, 'Herramienta privada no configurada.'), https);
+        }
+        const dado = decodificarBasic(request.headers.get('Authorization') ?? '');
+        if (!mismoSecreto(dado, esperado)) {
+          return conSeguridad(
+            texto(401, 'Herramienta privada. Se requiere usuario y contraseña.', {
+              'WWW-Authenticate': `Basic realm="${REALM}", charset="UTF-8"`,
+            }),
+            https,
+          );
+        }
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return conSeguridad(texto(405, 'Método no permitido.', { Allow: 'GET, HEAD' }), https);

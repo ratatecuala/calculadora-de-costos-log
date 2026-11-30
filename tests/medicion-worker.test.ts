@@ -74,6 +74,30 @@ describe('Worker medicion-privada', () => {
     expect((await pedir('/', {}, 'http://localhost:8787')).status).toBe(401);
   });
 
+  it('A-94 acceso abierto temporal: solo con MEDICION_ACCESO_ABIERTO exactamente "1"; otro valor mantiene la contraseña', async () => {
+    const abrir = (ruta: string, e: Record<string, unknown>, init: RequestInit = {}) =>
+      worker.fetch(new Request('https://medicion.example.workers.dev' + ruta, init), e);
+    for (const v of ['0', 'true', '1 ', 1, true, '', undefined]) {
+      expect((await abrir('/', { ...env, MEDICION_ACCESO_ABIERTO: v })).status, String(v)).toBe(401);
+    }
+    const abierto = { ...env, MEDICION_ACCESO_ABIERTO: '1' };
+    const idx = await abrir('/', abierto);
+    expect(idx.status).toBe(200);
+    expect(await idx.text()).toContain('Medición');
+    const sw = await abrir('/sw.js', abierto);
+    expect(sw.status).toBe(200);
+    expect(sw.headers.get('Service-Worker-Allowed')).toBe('/');
+    expect(sw.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(sw.headers.get('Cache-Control')).toBe('private, no-store');
+    expect((await abrir('/no-existe', abierto)).status).toBe(404);
+    expect((await abrir('/', abierto, { method: 'POST' })).status).toBe(405);
+    // También abierto sin secreto (el secreto se conserva aparte); sin la variable vuelve a fallar cerrado.
+    expect((await abrir('/', { MEDICION_ACCESO_ABIERTO: '1' })).status).toBe(200);
+    expect((await abrir('/', {})).status).toBe(503);
+    // HTTP sigue redirigiendo a HTTPS.
+    expect((await worker.fetch(new Request('http://medicion.example.workers.dev/'), abierto)).status).toBe(308);
+  });
+
   it('mismoSecreto compara contenido y largo', () => {
     expect(mismoSecreto('a:b', 'a:b')).toBe(true);
     expect(mismoSecreto('a:b', 'a:c')).toBe(false);
