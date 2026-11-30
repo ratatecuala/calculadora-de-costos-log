@@ -1,6 +1,6 @@
 # Calculadora y cotizador de fletes — nombre pendiente
 
-> **Cambio estratégico (29-11-2026, A-95): MVP Android primero.** Se suspende el desarrollo de funciones web nuevas y se conserva todo lo hecho. Arquitectura de migración **PROPUESTA** en [35](docs/35-arquitectura-android.md): Capacitor sobre la app React actual, la herramienta de medición como primer MVP, plan por etapas A0–A8 y decisiones D-AND-1 a D-AND-7. **No** se inició la migración, no se instalaron dependencias ni se crearon cuentas.
+> **Cambio estratégico (29-11-2026, A-95): MVP Android primero.** Se suspende el desarrollo de funciones web nuevas y se conserva todo lo hecho. Arquitectura de migración **PROPUESTA** en [35](docs/35-arquitectura-android.md): Capacitor sobre la app React actual, la herramienta de medición como primer MVP, plan por etapas A0–A8 (con A7b de combustible, TAG y catálogo) y decisiones D-AND-1 a D-AND-7. Versión conciliada tras la revisión de Codex y la auditoría de GPT (A0 favorable a Capacitor, aún sin cerrar). **No** se inició la migración, no se instalaron dependencias ni se crearon cuentas.
 
 > **Tercera ronda (26-11-2026):** [consolidación y auditoría GPT](docs/33-tercera-ronda-fase-0.md). #55/#56 CI verificadas; #57 integración y acceso privado pendientes; #12 objetivos iniciales aprobados con calendario flexible. No autoriza despliegue.
 

@@ -1,16 +1,16 @@
 # 35 · Arquitectura de migración a Android (MVP Android primero)
 
-**Estado: PROPUESTO (29-11-2026, hora de Chile).** Documento de investigación y arquitectura encargado por el propietario con la directiva A-95 ([07](07-decisiones.md)). **No** inicia la migración, **no** instala dependencias, **no** crea cuentas ni servicios, **no** activa facturación y **no** publica aplicaciones. Cada etapa del §15 necesita su propia autorización.
+**Estado: PROPUESTO, versión conciliada de A0 (29-11-2026, hora de Chile)** tras la revisión de Codex (§19) y la auditoría conjunta de GPT (§20). Documento de investigación y arquitectura encargado por el propietario con la directiva A-95 ([07](07-decisiones.md)). **No** inicia la migración, **no** instala dependencias, **no** crea cuentas ni servicios, **no** activa facturación y **no** publica aplicaciones. Cada etapa del §15 necesita su propia autorización.
 
-**Autor:** Claude Code (arquitectura e integración, A-86). Las afirmaciones técnicas sobre plataformas se apoyan en documentación oficial consultada el 29-11-2026 (§18). Las hipótesis de dominio (contenido de las boletas, comportamiento real del GPS en ruta) están marcadas **POR VALIDAR** y, si requieren investigación de fondo, van a Deep Research mediante GPT (AGENTS.md §1.6).
+**Autor:** Claude Code (arquitectura e integración, A-86). Las afirmaciones técnicas sobre plataformas se apoyan en documentación oficial consultada el 29-11-2026 (§21). Las hipótesis de dominio (contenido de las boletas, comportamiento real del GPS en ruta) están marcadas **POR VALIDAR** y, si requieren investigación de fondo, van a Deep Research mediante GPT (AGENTS.md §1.6).
 
 ---
 
 ## 0. Resumen en lenguaje simple
 
-1. **Recomendación: Capacitor.** Envuelve la app React que ya existe en una app Android real, con acceso a cámara, GPS, archivos y notificaciones mediante complementos. Se reutiliza casi todo el código: el motor, la lógica A-89 de la herramienta de medición, los contratos de Codex, las pruebas y la mayor parte de las pantallas. React Native obligaría a reescribir todas las pantallas (unas 6.400 líneas de componentes y 1.900 de CSS) sin una ganancia que este producto necesite.
+1. **Recomendación: Capacitor.** Envuelve la app React que ya existe en una app Android real, con acceso a cámara, GPS, archivos y notificaciones mediante complementos. Se puede reutilizar una gran parte del código: el motor, la lógica A-89, los contratos de Codex, las pruebas y la mayor parte de las pantallas (**ESTIMACIÓN**, no medida; se comprueba en A1). React Native obligaría a reescribir todas las pantallas (unas 6.400 líneas de componentes y 1.900 de CSS) sin una ganancia que este producto necesite.
 2. **La misma base sirve para iOS y web.** Capacitor genera Android, iOS y la web desde un solo proyecto. iOS queda abierto para más adelante; requiere un Mac (o un equipo macOS en la nube) y la cuenta de Apple de US$99 al año, que **no** se piden ahora.
-3. **Punto de partida sugerido para el MVP: la herramienta de medición de #57** (vehículo, viajes, recargas, presupuesto A-89, historial y respaldo). Ya funciona sin conexión, guarda todo en el teléfono y fue probada en un Android real. Es la que más gana con una app nativa (GPS en viaje, cámara, respaldos en archivos). El cotizador se incorpora en una etapa posterior. Es una decisión tuya (D-AND-1).
+3. **Primer candidato PRIVADO: la herramienta de medición de #57** (vehículo, viajes, recargas, presupuesto A-89, historial y respaldo). Ya funciona sin conexión, guarda todo en el teléfono y fue probada en un Android real. Es la que más gana con una app nativa (GPS en viaje, cámara, respaldos en archivos). **Ese primer APK no es el MVP comercial**: el producto comercial requiere además el cotizador A-89, las cotizaciones, el catálogo asistido y la automatización parcial de combustible, ruta y TAG (A7 y A7b). Es una decisión tuya (D-AND-1).
 4. **Funciona sin conexión por diseño.** Los archivos de la app van dentro del APK; los datos se quedan en el teléfono. La nube (Supabase) se vuelve opcional para respaldo y varios dispositivos, más adelante y con tu autorización.
 5. **APK de prueba gratis:** se puede generar sin pagar nada y repartir a un grupo pequeño. Desde 2027 Google exigirá que el desarrollador esté verificado para instalar APK fuera de Play en teléfonos certificados; existe una **cuenta gratuita de distribución limitada** (hasta 50 dispositivos) que cubre este caso (§11).
 6. **Nada de esto cuesta dinero en las etapas A1 a A7.** Requieren solo herramientas gratuitas y los planes gratuitos actuales. Los costos aparecen solo si decides publicar en Play (US$25, pago único), iOS (US$99 al año) o servicios pagados, que este plan evita.
@@ -112,7 +112,7 @@ Criterios, en orden de peso: reutilización del código y de las pruebas existen
 | Worker `/api/route` y contador | 100 % | CORS para el origen de la app (§6) |
 | Pruebas Vitest y e2e Playwright | ~100 % | Se agregan pruebas en emulador o teléfono para lo nativo |
 
-**Estimación:** se reutiliza cerca del 90 % del código existente. Lo nuevo son adaptadores (unas pocas centenas de líneas por función nativa) y la configuración Android. **ESTIMACIÓN**, sin medición de esfuerzo real.
+**Estimación:** se podría reutilizar la mayor parte del código existente (orden de magnitud: 90 %). Lo nuevo son adaptadores (unas pocas centenas de líneas por función nativa) y la configuración Android. **ESTIMACIÓN**, sin medición de esfuerzo real; no es un hecho probado. Además, el presupuesto de la herramienta de medición **no equivale** al motor comercial de #65: la evidencia del motor real empaquetado en el APK se obtiene aparte (§20.1).
 
 ---
 
@@ -138,7 +138,9 @@ Criterios, en orden de peso: reutilización del código y de las pruebas existen
 ### 5.3 Respaldos (tres capas)
 
 1. **Respaldo manual que ya existe** (JSON con huella, importación atómica): en nativo se guarda en Descargas o se comparte con la hoja de Android (Drive, WhatsApp, correo). Disponible desde la etapa A2 (en A1 funciona como en la web).
-2. **Copia de seguridad de Android** (*Auto Backup* a la cuenta Google del usuario): gratis y automática, hasta 25 MB por app. Se configura qué carpetas entran con `dataExtractionRules`. **Por defecto se excluyen** tokens de sesión, mediciones sensibles, fotos y trazas GPS (§19.2). **POR VALIDAR** en un teléfono real que incluya los datos del WebView o, desde la etapa A3, la base SQLite y las fotos. No reemplaza al respaldo manual.
+2. **Copia de seguridad de Android** (*Auto Backup* en la nube y transferencia entre dispositivos, D2D): se configura con `dataExtractionRules`. **Por defecto se excluyen** de ambas la base con datos sensibles, las fotos, los tokens y las trazas GPS (§19.2, §20.3). Lo que entre se decide explícitamente y se prueba en otro equipo. No reemplaza al respaldo manual.
+   - **Regla:** el respaldo manual debe poder **recuperarse sin el Keystore del teléfono original** (las claves del Keystore no viajan). Si se cifra, se cifra con una clave derivada de una contraseña del usuario, no con una clave del Keystore.
+   - **IndexedDB nunca es la única copia** de datos reales: antes de A3 solo se usan datos ficticios o datos con respaldo manual verificado.
 3. **Nube propia (Supabase)**, opcional y con cuenta: etapa A6, requiere autorizar migraciones y staging. Las fotos **no** suben por defecto.
 
 **Aviso para el usuario:** desinstalar la app borra los datos que no estén respaldados. La app debe recordar el último respaldo, como ya lo hace la pantalla Respaldo.
@@ -160,7 +162,7 @@ Criterios, en orden de peso: reutilización del código y de las pruebas existen
 ### 6.2 Cloudflare
 
 - El Worker `/api/route` y su contador siguen igual. La app nativa llama desde el origen `https://localhost` (esquema por defecto de Capacitor en Android), así que el Worker necesita **CORS** para ese origen. El origen se puede falsificar fuera de la app: el control de consumo sigue siendo el contador por cliente y origen de red, que ya existe.
-- El **Worker privado de medición** (`medicion-privada`) deja de ser necesario para quien use el APK. Mientras siga en acceso abierto temporal (A-94), conviene reactivar la contraseña cuando el APK esté disponible. Es una decisión tuya, no se hace ahora.
+- El **Worker privado de medición** (`medicion-privada`): debe quedar **protegido antes de cualquier distribución** del APK, y se conserva su origen hasta que los datos del navegador se hayan exportado y restaurado en la app (los almacenamientos del navegador y del APK son distintos). Es una decisión tuya (D-AND-6), no se hace ahora.
 - Google Routes real sigue **bloqueado**. La app no lo necesita para el MVP.
 
 ---
@@ -199,6 +201,10 @@ Criterios, en orden de peso: reutilización del código y de las pruebas existen
 
 - El usuario toca «Iniciar viaje». La app arranca un **servicio en primer plano de tipo `location`** con una notificación fija («Viaje en curso · 12,4 km»). El GPS sigue registrando con la pantalla apagada o con otra app abierta (Maps, Waze). Al tocar «Terminar viaje» se detiene.
 - Como el servicio se inicia mientras la app está visible, basta el permiso de ubicación **«mientras se usa la app»**. **No** se pide `ACCESS_BACKGROUND_LOCATION` («permitir siempre»), que en Play exige una declaración especial y un video, y que asusta al usuario.
+- El servicio se inicia **solo con una actividad visible** y la captura se guarda en **persistencia nativa** (archivo o SQLite del lado nativo), independiente del WebView: si Android cierra el WebView, el viaje no se pierde.
+- Interrupción visible (si el sistema detiene la captura, la notificación y la app lo dicen), salida manual siempre disponible, **cero captura fuera del viaje** y detención real al terminar.
+- Pruebas obligatorias: batería, pérdida de señal, cierre de la app, caída del proceso, revocación y ubicación aproximada. **No se garantiza GPS continuo**: se mide y se informa.
+- Los requisitos de Play para ubicación se comprueban antes de cualquier publicación.
 - Permisos en el manifiesto: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` (obligatorio desde Android 14) y `POST_NOTIFICATIONS` (Android 13+).
 
 ### 8.2 Complemento
@@ -233,6 +239,8 @@ Sin SDK, sin clave y sin costo, coherente con A-35 (sin mapa integrado):
 - Se abren con `@capacitor/app-launcher`. En Android 11+ hay que declarar en el manifiesto (`<queries>`) qué apps se consultan para saber si están instaladas.
 - Combinado con el §8: el usuario inicia el viaje en la app, salta a Maps o Waze para navegar, y el GPS de la app sigue midiendo en segundo plano.
 - La ruta que muestre Maps o Waze puede diferir de la usada en el cálculo (el aviso actual se mantiene).
+- **Navegación externa y plan de viaje son cosas distintas.** Abrir Maps o Waze no entrega datos a la app: los km reales los mide el GPS propio (§8). No se registra telemetría de los enlaces.
+- **Ruta prevista (km, tiempo, con o sin peajes):** requiere una fuente de rutas. Google Routes y Navigation Connect (*Preview*) siguen **bloqueados** por facturación. Las alternativas sin facturación (por ejemplo, motores sobre OpenStreetMap) tienen límites de licencia, atribución y uso que deben evaluarse antes ([12](12-alternativas-mapas.md)). **No se promete cálculo automático de ruta** sin una fuente aprobada; mientras tanto, km y minutos manuales como hoy.
 
 ---
 
@@ -256,7 +264,7 @@ Cada pedido va precedido de una pantalla corta que explica para qué, en lenguaj
 - **Llave de firma:** la crea y guarda el propietario, con copia de seguridad cifrada fuera del repositorio. Si se pierde, no se pueden publicar actualizaciones de la misma app. Nunca va al repositorio público ni a un chat.
 - Compilación de lanzamiento con depuración del WebView apagada, tráfico sin cifrar prohibido (`usesCleartextTraffic=false`) y CSP como la actual (`connect-src` limitado).
 - Sesión en almacenamiento seguro (Keystore). Bloqueo con huella o PIN del teléfono: opcional en una etapa posterior.
-- Datos en reposo: Android cifra el almacenamiento por defecto. SQLite cifrado (SQLCipher) es opcional: se recomienda solo si se guardan datos sensibles adicionales.
+- Datos en reposo: Android cifra el almacenamiento del dispositivo, pero los datos sensibles (medición privada, trazas, boletas) llevan **cifrado explícito** de la app (SQLCipher o cifrado por campo con clave en Keystore). Esas claves no viajan en las copias automáticas, por eso esos datos se excluyen de Auto Backup/D2D y se recuperan con el respaldo portable del §5.3.
 - Enlaces profundos: un esquema propio (`app.<nombre>://`) no requiere dominio. Los *App Links* verificados requieren publicar `assetlinks.json` en un dominio propio, que aún no existe (#13).
 
 ### 10.3 Autenticación
@@ -284,7 +292,7 @@ Cada pedido va precedido de una pantalla corta que explica para qué, en lenguaj
 
 ### 11.3 Verificación de desarrolladores de Android (cambio de 2026-2027)
 
-Según la documentación oficial de Google (§18), consultada el 29-11-2026:
+Según la documentación oficial de Google (§21), consultada el 29-11-2026:
 - Desde el 30-09-2026, los teléfonos Android certificados en Brasil, Indonesia, Singapur y Tailandia solo instalan apps de desarrolladores verificados. **El despliegue global comienza en enero de 2027** y se extiende gradualmente a todos los países y a todas las fuentes de instalación durante varios meses. Chile no tiene una fecha propia publicada: queda en la expansión global.
 - Existe una **cuenta de distribución limitada, gratuita y sin documento de identidad**, para estudiantes y aficionados, que permite repartir apps a **hasta 50 dispositivos autorizados** (la guía antigua decía 20; el anuncio del 19-11-2026 lo amplió). La cuenta completa cuesta **US$25**.
 - La instalación por **ADB** (cable y modo desarrollador) sigue funcionando sin verificación, y existe un «flujo avanzado» para usuarios expertos que aceptan el riesgo (con una espera única de un día).
@@ -350,18 +358,19 @@ Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudfla
 | Etapa | Qué entrega | Aceptación | Autorización necesaria | Costo |
 |---|---|---|---|---|
 | **A0 · Decisiones** | Respuestas a D-AND-1 a D-AND-7 (§16); condiciones de Codex (§19); auditoría de GPT de este documento | Decisiones registradas en #43 y docs/07; referencia del motor fijada en #65 `3dfd932`; matriz de pruebas y seguridad de Codex conciliada | Tuya | $0 |
-| **A1 · Esqueleto Android** | Capacitor 8 en el repositorio, carpeta `android/`, la herramienta de medición **tal cual** dentro del APK, botón Atrás y márgenes de sistema. APK *debug* para ti | Abre en modo avión; alta, viaje, recarga, historial y respaldo funcionan igual que en la web; pruebas existentes en verde; prueba de aislamiento del núcleo | Instalar dependencias y crear la carpeta `android/` | $0 |
-| **A2 · Plataforma y respaldos** | Puertos con adaptadores web y nativo; respaldo y CSV con Filesystem/Share; abrir Maps y Waze; APK firmado con tu llave | Respaldo exportado e importado entre dos teléfonos; Waze y Maps abren con el destino | Crear la llave de firma (la creas tú) | $0 |
-| **A3 · Base local durable** | Adaptador SQLite para `Almacen`, migración automática desde IndexedDB, fotos como archivos, Auto Backup configurado | Los datos sobreviven a la actualización del APK; migración probada con datos de A1; Auto Backup verificado | Tuya | $0 |
+| **A1 · Esqueleto Android** | Capacitor 8 en el repositorio, carpeta `android/`, la herramienta de medición **tal cual** dentro del APK, botón Atrás y márgenes de sistema. APK *debug* para ti, **solo con datos ficticios** hasta probar la recuperación | Compilación *debug* reproducible; abre en modo avión; alta, viaje, recarga, historial y respaldo funcionan igual que en la web; pruebas existentes en verde; prueba de aislamiento del núcleo | Instalar dependencias y crear la carpeta `android/` | $0 |
+| **A2 · Plataforma y respaldos** | Puertos con adaptadores web y nativo; respaldo portable y CSV con Filesystem/Share; abrir Maps y Waze; APK firmado con tu llave (**candidato privado**: firmarlo no autoriza compartirlo) | Respaldo exportado e importado entre dos teléfonos sin el Keystore original; hash y certificado comprobados; Waze y Maps abren con el destino | Crear la llave de firma (la creas tú) | $0 |
+| **A3 · Base local durable** | Adaptador SQLite para `Almacen`, migración desde IndexedDB con transacción y reversión, fotos como archivos, exclusiones de Auto Backup/D2D, cifrado explícito de lo sensible | Los datos sobreviven a la actualización del APK; migración probada (seis colecciones, sellos, respaldos v1/v2); exclusiones probadas en otro equipo. **Antes de migrar datos reales:** puente de anónimos, diferidos e idempotencia resueltos | Tuya | $0 |
 | **A4 · Cámara y lectura** | Cámara nativa; OCR del odómetro que propone el número; lectura del PDF417 de boletas si Deep Research lo confirma | El número propuesto nunca se guarda sin confirmación; procedencia nueva acordada con Codex | Tuya + encargo de Deep Research (boletas) + cambio de contrato de procedencia (D-AND-5) | $0 |
 | **A5 · GPS en viaje** | Servicio en primer plano, km por GPS junto al odómetro, resumen privado | Viaje de prueba con pantalla apagada y Waze abierto en 2-3 marcas; diferencia GPS/odómetro registrada | Tuya (adelanta la Fase 4 de la hoja de ruta) | $0 |
 | **A6 · Cuentas y sincronización** | Inicio con Google nativo, sesión segura, bandeja de salida hacia Supabase | Pruebas de RLS con la app; sin datos de un usuario en otro | Clientes OAuth (tuyos), migraciones y staging (A-59 o nueva) | $0 en planes gratuitos |
 | **A7 · Cotizador en la app** | Pantallas del cotizador, PDF y WhatsApp nativos, `/api/route` con CORS | Flujo completo del cotizador en el teléfono | Tuya; Google Routes real sigue aparte | $0 |
-| **A8 · Distribución ampliada / iOS** | Cuenta de distribución limitada o Play; proyecto iOS | Según el canal elegido | Tuya; Play US$25, Apple US$99/año | Según canal |
+| **A7b · Datos de costo asistidos** | Catálogo C-1 de vehículos; precio de referencia de combustible CNE (es referencia, **no** el pago efectivo); TAG con catálogo tarifario MOP geográfico y temporal: cruces dirigidos (no geocercas genéricas), dirección, categoría, enlaces, horario y feriados; reconciliación posterior con la cartola | Falsos positivos y negativos medidos; cada dato con su procedencia; nada promovido a «cobro comprobado» sin cartola | Tuya; permiso comercial de cada API confirmado; token solo en el servidor; **sin scraping ni credenciales del usuario** | $0 si las fuentes lo permiten |
+| **A8 · Distribución ampliada / iOS** | Cuenta de distribución limitada o Play; proyecto iOS | Según el canal elegido | Tuya; Play US$25, Apple US$99/año. Antes de publicar: diseño UX comercial aprobado, sección de seguridad de datos de Play (*Data Safety*), eliminación de cuenta si hay cuentas, permisos y aviso de privacidad (#17) | Según canal |
 
-**Orden recomendado:** A0 → A1 → A2 (primer APK firmado para testers) → A3 → A5 → A4 → A6 → A7 → A8. El GPS va antes que la cámara porque responde a la pregunta central de A-85 (cuánto cuesta realmente cada viaje) y la cámara solo ahorra escritura.
+**Orden recomendado:** A0 → A1 → A2 (primer candidato privado firmado) → A3 → A5 → A4 → A6 → A7 → A7b → A8. **MVP comercial = A7 + A7b** con el diseño aprobado; la medición privada va primero. El GPS va antes que la cámara porque responde a la pregunta central de A-85 (cuánto cuesta realmente cada viaje) y la cámara solo ahorra escritura.
 
-**Reparto sugerido (A-86):** Claude, la arquitectura, los puertos, Capacitor y las integraciones; Codex, las pruebas de aceptación, la CI de Android y la revisión independiente; GPT, la auditoría de cada puerta; Deep Research, el contenido de las boletas.
+**Reparto sugerido (A-86):** Claude, la arquitectura, los puertos, Capacitor y las integraciones; Codex, las pruebas de aceptación, la CI de Android y la revisión independiente; GPT, la auditoría de cada puerta; Deep Research, el contenido de las boletas y las fuentes de A7b.
 
 ---
 
@@ -369,17 +378,19 @@ Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudfla
 
 | ID | Pregunta | Recomendación |
 |---|---|---|
-| D-AND-1 | ¿Qué app es el MVP Android? | La herramienta de medición de #57 primero; el cotizador en A7 |
-| D-AND-2 | ¿Aprobar Capacitor como base de la app móvil? | Sí |
-| D-AND-3 | ¿Dónde se compila el APK? | Tu PC con Android Studio o un entorno de agente con el SDK; no en artefactos del repositorio público |
-| D-AND-4 | ¿Registrar la cuenta gratuita de distribución limitada de Android antes de 2027? | Sí, cuando haya un APK firmado (A2) |
-| D-AND-5 | ¿Agregar la procedencia «leído de foto, confirmado por el usuario» y «medido por GPS»? | Sí, coordinado con Codex antes de A4/A5 |
-| D-AND-6 | ¿Qué hacer con el Worker de medición en acceso abierto (A-94) cuando exista el APK? | Reactivar la contraseña |
-| D-AND-7 | ¿A-49 (paridad teléfono y PC) queda en pausa para funciones nuevas mientras dure el MVP Android? | Sí: la web conserva lo existente y recibe lo nuevo gracias a los adaptadores, sin pulido de escritorio |
+| D-AND-1 | ¿Qué app es el primer APK? | La herramienta de medición de #57 como candidato **privado**; el producto comercial integrado después (A7 + A7b) |
+| D-AND-2 | ¿Aprobar Capacitor como base de la app móvil? | Sí, **condicionado a la prueba de A1** (motor real empaquetado y WebView mínimo) |
+| D-AND-3 | ¿Dónde se compila el APK? | **Compilación local en tu PC** con Android Studio; no en artefactos del repositorio público |
+| D-AND-4 | ¿Cuándo crear cuentas (distribución limitada de Android, Play, cuentas de usuario)? | **Diferir**: no crear cuentas hasta que haya un candidato probado y un canal autorizado; revisar antes de enero de 2027 |
+| D-AND-5 | ¿Agregar la procedencia «leído de foto, confirmado por el usuario» y «medido por GPS»? | Sí, como **fuentes distintas** que nunca se promueven a «cobro» o «consumo comprobado»; coordinado con Codex antes de A4/A5 |
+| D-AND-6 | ¿Qué hacer con el Worker de medición en acceso abierto (A-94)? | **Protegerlo antes de cualquier distribución** y conservar su origen hasta restaurar los datos en la app |
+| D-AND-7 | ¿Qué papel tiene la web (A-49) durante el MVP Android? | **Web complementaria**: conserva lo existente y recibe lo nuevo gracias a los adaptadores, sin funciones web nuevas propias |
 
 ---
 
 ## 17. Qué no se hizo
+
+_(§18 quedó sin uso al reordenar; las fuentes están en §21.)_
 
 - No se instaló ninguna dependencia ni se creó la carpeta `android/`.
 - No se modificó código, fórmulas, IVA ni márgenes.
@@ -428,7 +439,45 @@ Codex verificó §19 en `3e86b7c` y entregó la [matriz de aceptación para la a
 
 Pendientes de A0 según Codex: decisiones D-AND, versiones mínimas de Android y WebView, puente comercial de anónimos y custodia de diferidos.
 
-## 18. Fuentes técnicas consultadas (29-11-2026, hora de Chile)
+## 20. Conciliación de A0 tras la auditoría conjunta de GPT (29-11-2026)
+
+GPT revisó este documento en `83878eb`, la matriz de Codex (§19.5), su expediente técnico y la investigación de Deep Research ([auditoría en #66](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266979843)). **Favorable** a Capacitor 8, recursos empaquetados, puertos y un primer candidato **privado** de medición. **A0 no está cerrado:** las D-AND requieren tu aprobación explícita. Cómo quedó incorporada cada corrección:
+
+### 20.1 Bases fijas e integración sin fusionar
+- Bases exactas para A1: **#57 `751b718`**, **#65 `3dfd932`** y **#34 `60d7fc6`**. La integración se diseña **sin fusionar** esos PR (rama de trabajo propia que los combina para el APK).
+- La evidencia del **motor real empaquetado** (los 23 escenarios de #65 ejecutados dentro del APK) es obligatoria; el presupuesto de la herramienta de medición no se da por equivalente.
+- Paquetes y almacenes privados de la medición **separados** del comercial, como hoy (`medicion.v1` frente al almacenamiento del cotizador).
+
+### 20.2 Versiones mínimas
+- Propuesta para la primera evaluación: **minSdk 29 (Android 10)**, **targetSdk y compileSdk 36**. Que Play exija target 36 no fija el Android mínimo.
+- **WebView mínimo real**, derivado de la compilación y de las APIs que usa el código (por ejemplo, `BigInt` y `Object.hasOwn`), no un mínimo genérico. Se ensaya en un teléfono con el mínimo y en uno actualizado; la compatibilidad futura se revisa según evidencia.
+
+### 20.3 Datos reales, respaldos y cifrado
+- A1 *debug* solo con **datos ficticios** hasta probar la recuperación; el APK firmado de A2 **no implica permiso para compartir**.
+- §5.3, §10.2 y §19.2 armonizados: base sensible, fotos, tokens y trazas **fuera** de Auto Backup/D2D por defecto; cifrado explícito de lo sensible; respaldo portable recuperable **sin el Keystore original**.
+- Puente de anónimos, diferidos e idempotencia **antes** de migrar datos reales. IndexedDB nunca como única copia.
+
+### 20.4 GPS
+- Servicio en primer plano de tipo `location` iniciado con actividad visible, interrupción visible, cero captura fuera del viaje, detención real y persistencia nativa independiente del WebView (§8.1). Sin permiso «siempre» por defecto; requisitos de Play comprobados antes de publicar.
+
+### 20.5 Motor, mapas y rutas
+- Se **mantiene el motor en TypeScript**; no se migra a Kotlin Multiplatform solo por la recomendación de Deep Research (duplicaría el motor y sus casos dorados).
+- GPS propio + enlaces a Maps/Waze, sin telemetría de enlaces; Navigation Connect (*Preview*) y la facturación de Routes siguen **bloqueadas**. Ruta prevista con o sin peajes solo con una fuente aprobada; no se promete cálculo automático (§9).
+
+### 20.6 Combustible, TAG y catálogo (nueva etapa A7b)
+- Etapa explícita A7b (§15): C-1, CNE y catálogo tarifario MOP geográfico y temporal; cruces dirigidos; dirección, categoría, enlaces, horario y feriados; falsos positivos y negativos; reconciliación con la cartola.
+- El precio CNE es **referencia**, no pago efectivo. Confirmar el permiso comercial de cada API; token solo en el servidor; sin scraping ni credenciales del usuario.
+- ML Kit con el **modelo incluido** en el APK y lecturas siempre confirmadas; PDF417 sigue siendo hipótesis pendiente (§7.4).
+
+### 20.7 Antes de publicar
+- Diseño UX comercial aprobado antes de implementarlo; navegación externa separada del plan de viaje; sección de seguridad de datos de Play, eliminación de cuenta si aplica, permisos y privacidad (§15, fila A8).
+- No se presenta la reutilización como hecho probado ni se garantiza GPS continuo.
+
+**Siguiente paso:** con esta versión conciliada, tu aprobación explícita de D-AND-1 a D-AND-7 (§16) cierra A0. A1 requiere autorización aparte.
+
+---
+
+## 21. Fuentes técnicas consultadas (29-11-2026, hora de Chile)
 
 - Capacitor: [actualización a 8.0](https://capacitorjs.com/docs/updating/plugins/8-0), [SDK de destino en Android](https://capacitorjs.com/docs/android/setting-target-sdk), [política de soporte](https://capacitorjs.com/docs/next/main/reference/support-policy).
 - Verificación de desarrolladores de Android: [anuncio del 19-03-2026](https://android-developers.googleblog.com/2026/03/android-developer-verification.html), [despliegue a todos los desarrolladores](https://developer.android.com/blog/posts/android-developer-verification-rolling-out-to-all-developers-on-play-console-and-android-developer-console), [anuncio de 2027 (19-11-2026)](https://developer.android.com/blog/posts/android-developer-verification-2027), [guía y regiones](https://developer.android.com/developer-verification/guides#locations), [ayuda de Android Developer Console](https://support.google.com/android-developer-console/answer/16561738).
