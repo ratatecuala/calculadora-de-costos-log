@@ -26,6 +26,10 @@ jobs:
           paths=glob.glob('dist-medicion/assets/*.js.map')
           assert paths, "Sin mapas"
           files={s for p in paths for s in json.load(open(p))['sources']}
+          for path in paths:
+              sm=json.load(open(path))
+              for source, code in zip(sm['sources'],sm.get('sourcesContent',[])):
+                  if 'node_modules/' not in source and code and ('from "zod"' in code or "from 'zod'" in code): print('Importador de Zod en el bundle:',source)
           for pkg in ['zod','vite','vitest','tinypool','esbuild','@vitest/mocker']:
               found=[s for s in files if '/node_modules/'+pkg+'/' in s]
               print(pkg, len(found), 'modulos en los mapas del bundle de ensayo')
@@ -45,12 +49,12 @@ jobs:
               root.tasks.register('inventarioA1') {
                   doLast {
                       def mods = new TreeSet()
-                      def configs = [root.project(':app').configurations.getByName('debugRuntimeClasspath'), root.buildscript.configurations.getByName('classpath')]
-                      configs.each { cfg ->
+                      def configs = [android:root.project(':app').configurations.getByName('debugRuntimeClasspath'), herramientas:root.buildscript.configurations.getByName('classpath')]
+                      configs.each { scope, cfg ->
                           cfg.resolvedConfiguration.rethrowFailure()
                           cfg.incoming.resolutionResult.allComponents.each { c ->
                               if (c.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
-                                  mods.add(c.id.group + ':' + c.id.module + '@' + c.id.version)
+                                  mods.add(scope + '|' + c.id.group + ':' + c.id.module + '@' + c.id.version)
                               }
                           }
                       }
@@ -69,7 +73,7 @@ jobs:
           findings=0
           for i in range(0,len(deps),200):
               batch=deps[i:i+200]
-              queries=[{'package':{'ecosystem':'Maven','name':d.rsplit('@',1)[0]},'version':d.rsplit('@',1)[1]} for d in batch]
+              queries=[{'package':{'ecosystem':'Maven','name':d.split('|',1)[1].rsplit('@',1)[0]},'version':d.rsplit('@',1)[1]} for d in batch]
               req=urllib.request.Request('https://api.osv.dev/v1/querybatch',data=json.dumps({'queries':queries}).encode(),headers={'Content-Type':'application/json'})
               with urllib.request.urlopen(req,timeout=30) as response: results=json.load(response)['results']
               assert len(results)==len(batch)
