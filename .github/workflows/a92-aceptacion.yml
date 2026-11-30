@@ -1,0 +1,62 @@
+name: A-92 · Preparación de aceptación económica
+on:
+  pull_request:
+    branches: ['codex/ronda4-casos-dorados']
+    paths:
+      - '.github/workflows/a92-aceptacion.yml'
+      - 'docs/casos-dorados-a89/**'
+      - 'scripts/aceptacion-a89/**'
+      - 'tests/a89-historicos-aceptacion.test.ts'
+      - 'src/shared/snapshot.ts'
+      - 'src/web/storage.ts'
+      - 'src/web/components/History.tsx'
+      - 'src/web/components/QuoteView.tsx'
+permissions:
+  contents: read
+concurrency:
+  group: a92-aceptacion-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  preparacion:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verificar el puente y sus controles negativos
+        run: python3 docs/casos-dorados-a89/test_aceptar.py
+      - name: Instalar dependencias fijadas
+        run: npm ci --no-audit --no-fund
+      - name: Casos dorados y regresión de la rama
+        run: |
+          python3 docs/casos-dorados-a89/verificar.py
+          npm test
+      - name: Preparar Chromium de prueba
+        run: |
+          npm install --prefix "$RUNNER_TEMP/navegador" --ignore-scripts --no-fund --no-audit playwright@1.56.1
+          "$RUNNER_TEMP/navegador/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/navegador/node_modules" >> "$GITHUB_ENV"
+      - name: Historial y persistencia desde la interfaz
+        run: node scripts/aceptacion-a89/historial-local.mjs
+      - name: Extraer la base comercial revisada
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1e81296ee6f5e8418337572b62f157272f4fee86
+          path: comercial
+          persist-credentials: false
+      - name: Regresión de la base comercial con los mismos tres originales
+        working-directory: comercial
+        run: |
+          mkdir -p scripts/aceptacion-a89 docs/casos-dorados-a89
+          cp ../docs/casos-dorados-a89/historicos-y-cambio.json docs/casos-dorados-a89/
+          cp ../scripts/aceptacion-a89/historial-local.mjs scripts/aceptacion-a89/
+          cp ../tests/a89-historicos-aceptacion.test.ts tests/
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          node scripts/aceptacion-a89/historial-local.mjs
