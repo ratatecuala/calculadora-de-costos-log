@@ -86,15 +86,15 @@ jobs:
           }
           JS
           node --input-type=module <<'JS'
-          const target=(await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(x=>x.url.includes('ensayo-a89.html'));
-          if(!target?.webSocketDebuggerUrl) throw Error('Página de ensayo no encontrada');
-          const ws=new WebSocket(target.webSocketDebuggerUrl);
-          await new Promise((ok,bad)=>{ws.onopen=ok;ws.onerror=bad});
-          ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:"window.__ensayoA89.lecturas=async()=>[{recibido:'0'.repeat(64),antes:'a',despues:'b',escrituras:1}]"}}));
-          await new Promise((ok,bad)=>{ws.onmessage=e=>JSON.parse(e.data).id===1&&ok();setTimeout(()=>bad(Error('CDP sin respuesta')),5000)});
-          ws.close();
+          import fs from 'node:fs';
+          const origen='scripts/android-a1/adaptador-webview.mjs';
+          const destino=process.env.RUNNER_TEMP+'/adaptador-lectura-alterada.mjs';
+          const aguja="  const enWebView = (await llamar('lecturas')).at(-1);";
+          const codigo=fs.readFileSync(origen,'utf8');
+          if(!codigo.includes(aguja)) throw Error('No se encontró el punto de observación H1-H3');
+          fs.writeFileSync(destino,codigo.replace(aguja,aguja+"\n  enWebView.recibido = '0'.repeat(64);"));
           JS
-          if python3 docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mjs > "$RUNNER_TEMP/control-negativo.log" 2>&1; then
+          if python3 docs/casos-dorados-a89/aceptar.py "$RUNNER_TEMP/adaptador-lectura-alterada.mjs" > "$RUNNER_TEMP/control-negativo.log" 2>&1; then
             echo 'El host aceptó lecturas H1-H3 alteradas' >&2
             exit 1
           fi
