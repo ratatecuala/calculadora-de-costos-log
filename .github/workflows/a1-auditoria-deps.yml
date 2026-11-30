@@ -111,3 +111,23 @@ jobs:
           bash scripts/ci-medicion/local.sh node scripts/ci-medicion/paquetes.mjs
           if bash scripts/ci-medicion/local.sh node_modules/.bin/vite build --config vite.medicion.config.ts > "$RUNNER_TEMP/sin-flag.log" 2>&1; then exit 1; fi
           grep -F DESACTIVADA "$RUNNER_TEMP/sin-flag.log"
+  contrato-historico:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 751b7184fcc7b1690514963ca3ff4d79a4cb3e6c
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/qa-navegador" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa-navegador/node_modules/.bin/playwright" install chromium --only-shell
+          sudo ip netns add medicion
+          sudo ip -n medicion link set lo up
+      - name: Interoperabilidad histórica sobre su base inmutable #57
+        run: bash scripts/ci-medicion/local.sh node scripts/campo/probar-interoperabilidad.mjs
