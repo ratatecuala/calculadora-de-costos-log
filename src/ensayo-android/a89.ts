@@ -63,7 +63,17 @@ export function evaluar(caso: Caso, comunes: Comunes) {
 }
 
 /** Lee un histórico (texto JSON del `internal` original) con el repositorio y el lector reales. */
+/** Lecturas reales del almacenamiento dentro de la WebView, antes y después de abrir cada histórico.
+ *  Salen por un canal aparte (`lecturas()`), porque la captura de `aceptar.py` exige claves exactas. */
+const lecturasHistoricas: { recibido: string; antes: string; despues: string; bytes: number; escrituras: number }[] = [];
+async function sha256(texto: string) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+export const lecturas = () => structuredClone(lecturasHistoricas);
+
 export async function abrirHistorico(textoInterno: string) {
+  const recibido = await sha256(textoInterno);
   const internal = JSON.parse(textoInterno);
   const bytes = JSON.stringify([{ id: 'historico', internal }], null, 1);
   let contenido = bytes;
@@ -79,6 +89,7 @@ export async function abrirHistorico(textoInterno: string) {
     if (!registro) throw Error('Histórico no encontrado');
     const visto = readSnapshot(registro.internal);
     if (!visto.ok) throw Error(visto.reason);
+    lecturasHistoricas.push({ recibido, antes: await sha256(bytes), despues: await sha256(contenido), bytes: contenido.length, escrituras });
     if (contenido !== bytes) throw Error('Cambio en el almacenamiento');
     const { modalidad, costEstimate, suggestedPrice } = visto.view as unknown as Record<string, unknown>;
     return { sourceVersion: visto.sourceVersion, modalidad, costEstimate, suggestedPrice, escrituras, recalculos: vigilancia.llamadas };

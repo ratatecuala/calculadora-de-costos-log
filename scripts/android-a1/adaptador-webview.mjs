@@ -11,6 +11,7 @@
  *   python docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mjs
  * Variables: A1_CDP (por defecto http://127.0.0.1:9222), A1_EVIDENCIA (archivo JSON con el entorno observado).
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const CDP = process.env.A1_CDP ?? 'http://127.0.0.1:9222';
@@ -76,10 +77,21 @@ async function llamar(fn, ...args) {
 }
 
 const entorno = await llamar('entorno');
-if (process.env.A1_EVIDENCIA) writeFileSync(process.env.A1_EVIDENCIA, JSON.stringify({ cdp: CDP, entorno, fecha: new Date().toISOString() }, null, 2));
+// Evidencia aparte de la captura: entorno de la WebView y, por cada histórico, el SHA-256 de los bytes
+// que leyó el host junto a las lecturas del almacenamiento hechas DENTRO de la WebView antes y después.
+const evidencia = { cdp: CDP, entorno, fecha: new Date().toISOString(), historicos: [] };
+const guardarEvidencia = () => { if (process.env.A1_EVIDENCIA) writeFileSync(process.env.A1_EVIDENCIA, JSON.stringify(evidencia, null, 2)); };
+guardarEvidencia();
 
 export const evaluar = (caso, comunes) => llamar('evaluar', caso, comunes);
-export const abrirHistorico = (archivo) => llamar('abrirHistorico', readFileSync(archivo, 'utf8'));
+export async function abrirHistorico(archivo) {
+  const texto = readFileSync(archivo, 'utf8');
+  const resultado = await llamar('abrirHistorico', texto);
+  const enWebView = (await llamar('lecturas')).at(-1);
+  evidencia.historicos.push({ archivo: archivo.split(/[\\/]/).pop(), host: createHash('sha256').update(texto).digest('hex'), enWebView });
+  guardarEvidencia();
+  return resultado;
+}
 export async function iniciarSesion(inicial, caso, comunes) {
   const id = await llamar('iniciarSesion', inicial, caso, comunes);
   return {

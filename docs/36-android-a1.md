@@ -93,6 +93,8 @@ Con la app abierta en el teléfono (depuración USB activada) o en el emulador:
 npm run android:conectar
 python docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mjs
 ```
+Con `A1_EVIDENCIA=archivo.json`, el adaptador guarda además el entorno de la WebView (versión, BigInt, Object.hasOwn) y, por cada histórico H1–H3, el SHA-256 de los bytes leídos en el computador (`host`) junto a las lecturas hechas **dentro de la WebView** (`enWebView.recibido`, `antes`, `despues`, `escrituras`). Se cumple si `host = recibido`, `antes = despues` y `escrituras = 0`. Así la conservación se demuestra en Android, no solo en el archivo del computador (observación de Codex). Va por un canal aparte porque la captura de `aceptar.py` exige claves exactas.
+
 Requiere Python 3 (https://www.python.org). Debe terminar sin errores. Codex o Claude pueden guiar este paso.
 
 ## 6. Qué queda fuera
