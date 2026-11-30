@@ -26,7 +26,7 @@ export const MAX_HELPERS = 20;
 export const MAX_EQUIPMENT = 20;
 
 export const clpSchema = z
-  .number({ invalid_type_error: 'El monto debe ser un número' })
+  .number({ error: 'El monto debe ser un número' })
   .int('Usa pesos enteros')
   .min(0, 'El monto no puede ser negativo')
   .max(MAX_CLP, 'Revisa el monto');

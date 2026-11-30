@@ -42,7 +42,7 @@ export function volumeFromDims(d: DimsCm): number {
 }
 
 const dimCm = z
-  .number({ invalid_type_error: 'La medida debe ser un número' })
+  .number({ error: 'La medida debe ser un número' })
   .int('Usa centímetros enteros')
   .min(1, 'La medida debe ser de al menos 1 cm')
   .max(MAX_DIM_CM, `Máximo ${MAX_DIM_CM} cm`);
@@ -60,7 +60,7 @@ export const cargoItemSchema = z
   .object({
     kind: text(1, 30, 'Tipo'),
     description: text(1, 80, 'Descripción'),
-    qty: z.number({ invalid_type_error: 'Indica la cantidad' }).int('La cantidad debe ser un entero').min(1, 'Cantidad mínima 1').max(MAX_QTY, `Cantidad máxima ${MAX_QTY}`).default(1),
+    qty: z.number({ error: 'Indica la cantidad' }).int('La cantidad debe ser un entero').min(1, 'Cantidad mínima 1').max(MAX_QTY, `Cantidad máxima ${MAX_QTY}`).default(1),
     unitWeightKg: z
       .number()
       .gt(0, 'El peso debe ser mayor que 0')

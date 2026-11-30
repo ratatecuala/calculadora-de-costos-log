@@ -317,10 +317,10 @@ const presupuestoSchema = z
   .object({
     ...estadoSello,
     formato: z.literal(2),
-    datos: z.record(z.unknown()),
+    datos: z.record(z.string(), z.unknown()),
     meta: z
       .object({
-        procedencia: z.record(procedenciaSchema),
+        procedencia: z.record(z.string(), procedenciaSchema),
         origen: z.union([
           z.object({ tipo: z.literal('nuevo') }).strict(),
           z
