@@ -44,6 +44,6 @@ jobs:
             sudo ip netns del a1
           fi
           sudo rm -rf -- /var/tmp/ensayo-a1
-          rm -f -- "$RUNNER_TEMP/public.der" "$RUNNER_TEMP/preparar.log" "$RUNNER_TEMP/compilar.log" "$RUNNER_TEMP/maven.log"
+          rm -f -- "$RUNNER_TEMP/public.der" "$RUNNER_TEMP/preparar.log" "$RUNNER_TEMP/sellado.log" "$RUNNER_TEMP/compilar.log" "$RUNNER_TEMP/maven.log"
           test ! -e /var/tmp/ensayo-a1
           echo 'Directorio efímero eliminado.'

@@ -21,7 +21,7 @@ gradle.beforeSettings { s ->
     localize(s.pluginManagement.repositories)
     localize(s.dependencyResolutionManagement.repositories)
 }
-if (System.getenv('A1_PREPARAR') == '1') {
+if (System.getenv('A1_INVENTARIO')) {
     gradle.projectsEvaluated {
         def root = gradle.rootProject
         root.tasks.register('aprovisionarDebugA1') {
@@ -30,7 +30,7 @@ if (System.getenv('A1_PREPARAR') == '1') {
                     def configs = p.configurations.findAll { c ->
                         def n = c.name.toLowerCase()
                         c.canBeResolved && !n.contains('test') && !n.contains('release') &&
-                        (n.contains('debug') || n.contains('kotlincompiler') || n.contains('kotlinbuildtools') || n.contains('annotationprocessor') || n.contains('jdkimage'))
+                        (n.contains('debug') || n.contains('kotlincompiler') || n.contains('kotlinbuildtools') || n.contains('annotationprocessor') || n.contains('jdkimage') || n.contains('lintclasspath') || n == 'lintchecks')
                     }
                     configs.each { c ->
                         c.incoming.artifactView { componentFilter { it instanceof ModuleComponentIdentifier } }.files.files
@@ -42,12 +42,38 @@ if (System.getenv('A1_PREPARAR') == '1') {
                 // extractDebugAnnotations carga lint-gradle de forma diferida. Precargar el
                 // mismo módulo y sus transitivas en el aprovisionador, sin aplicarlo al proyecto.
                 def lint = app.dependencies.create('com.android.tools.lint:lint-gradle:31.13.0')
-                def lintFiles = app.configurations.detachedConfiguration(lint).resolve()
+                def lintConfig = app.configurations.detachedConfiguration(lint)
+                def lintFiles = lintConfig.resolve()
                 if (!lintFiles.any { it.name == 'lint-gradle-31.13.0.jar' }) {
                     throw new GradleException('No se pudo verificar la herramienta de anotaciones de AGP')
                 }
 
+                def inventory = lintConfig.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+                    def id = artifact.moduleVersion.id
+                    [id.group, id.name, id.version, artifact.file.name,
+                     java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex()].join('\t')
+                }.sort()
+                assert inventory.size() > 1
+                new File(System.getenv('A1_INVENTARIO')).text = inventory.join('\n') + '\n'
             }
         }
+    }
+    // Materializar las colecciones de la herramienta de lint del grafo real de debug,
+    // sin ejecutar las tareas ni pedir los productos intermedios de otros proyectos.
+    gradle.taskGraph.whenReady { graph ->
+        if (!gradle.startParameter.dryRun) return
+        def tareas = graph.allTasks.findAll { it.name == 'extractDebugAnnotations' }
+        assert !tareas.empty
+        int colecciones = 0
+        tareas.each { t ->
+            t.class.methods.findAll { m ->
+                m.parameterCount == 0 && m.name.toLowerCase().contains('lint') &&
+                    org.gradle.api.file.FileCollection.isAssignableFrom(m.returnType)
+            }.each { m ->
+                def files = m.invoke(t).files
+                if (!files.empty) colecciones++
+            }
+        }
+        println "A1_GRAFO tareas=${graph.allTasks.size()} extraccion=${tareas.size()} coleccionesLint=${colecciones}"
     }
 }

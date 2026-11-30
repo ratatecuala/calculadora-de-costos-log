@@ -72,11 +72,13 @@ trap 'kill "$proxy" 2>/dev/null || true' EXIT
 for i in {1..30}; do [[ -S "$sock" ]] && break; sleep 1; done
 test -S "$sock"
 sudo ip netns exec a1 socat TCP-LISTEN:18767,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:"$sock" & bridge=$!
-if ! "${offline[@]}" "${common[@]}" A1_PREPARAR=1 bash -c 'cd "$1/android"; ./gradlew --no-daemon --console=plain aprovisionarDebugA1' _ "$p" >"$RUNNER_TEMP/preparar.log" 2>&1; then
+if ! "${offline[@]}" "${common[@]}" A1_PREPARAR=1 A1_INVENTARIO="$base/trabajo/lint-origen.tsv" bash -ec 'cd "$1/android"; ./gradlew --no-daemon --console=plain assembleDebug --dry-run; ./gradlew --no-daemon --console=plain aprovisionarDebugA1' _ "$p" >"$RUNNER_TEMP/preparar.log" 2>&1; then
   grep -E '(FALLO repositorio|FALLO cotejo)' "$RUNNER_TEMP/maven.log" | tail -8 || true
   grep -E '(What went wrong|^>|^ +>|^e:|Could not|not found|Reason:)' "$RUNNER_TEMP/preparar.log" | tail -22 || true
   exit 1
 fi
+sudo python3 "$audit/verificar-lint.py" "$base/repo" "$base/trabajo/lint-origen.tsv"
+grep '^A1_GRAFO ' "$RUNNER_TEMP/preparar.log"
 kill "$proxy"; wait "$proxy" || true; trap - EXIT
 sudo rm -f "$sock"
 sudo kill "$bridge" 2>/dev/null || true
@@ -88,6 +90,26 @@ sleep 1
 sudo ip netns exec a1 curl -fsS --max-time 3 http://127.0.0.1:18768/central/ >/dev/null
 test -z "$(sudo ip -n a1 route)"
 test "$(sudo ip -n a1 -o link show | wc -l)" -eq 1
+# Repetir la resolución contra el repositorio estático con un caché Gradle nuevo.
+# El wrapper y el init script ya verificados son las únicas entradas que se copian.
+"${offline[@]}" "${common[@]}" bash -ec '
+  prev="$GRADLE_USER_HOME"
+  export GRADLE_USER_HOME="$HOME/gradle-sellado"
+  mkdir -p "$GRADLE_USER_HOME"
+  cp -a "$prev/wrapper" "$prev/init.d" "$prev/gradle.properties" "$GRADLE_USER_HOME/"
+  cd "$1/android"
+  export A1_INVENTARIO="$2/trabajo/lint-sellado.tsv"
+  ./gradlew --no-daemon --console=plain --project-cache-dir "$HOME/proyecto-sellado" assembleDebug --dry-run
+  ./gradlew --no-daemon --console=plain --project-cache-dir "$HOME/proyecto-sellado" aprovisionarDebugA1
+' _ "$p" "$base" >"$RUNNER_TEMP/sellado.log" 2>&1 || {
+  python3 "$audit/diagnostico.py" "$RUNNER_TEMP/sellado.log" "$src"
+  exit 1
+}
+grep '^A1_GRAFO ' "$RUNNER_TEMP/sellado.log"
+sudo cmp "$base/trabajo/lint-origen.tsv" "$base/trabajo/lint-sellado.tsv"
+sudo python3 "$audit/verificar-lint.py" "$base/repo" "$base/trabajo/lint-sellado.tsv"
+common+=("GRADLE_USER_HOME=$base/usuario/gradle-sellado")
+echo 'Resolución con caché nuevo y repositorio sellado conforme.'
 count=$(find "$base/repo" -type f ! -name '*.ausente' | wc -l)
 echo "Aprovisionamiento terminado. Archivos Maven disponibles: $count. Solo loopback."
 test "$(df -PB1 "$base" | awk 'NR==2{print $4}')" -ge 3221225472
@@ -100,7 +122,7 @@ keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass and
 ' _ "$p"
 sudo cp "$base/usuario/debug.der" "$RUNNER_TEMP/public.der"
 # Un solo intento real. No exponer la salida del compilador a los logs públicos.
-echo "Inicio de la compilación experimental única"
+echo "Inicio del segundo ensayo autorizado: una compilación con solo loopback"
 if ! "${offline[@]}" "${common[@]}" bash -c 'cd "$1"; npm run android:apk' _ "$p" > "$RUNNER_TEMP/compilar.log" 2>&1; then
   python3 "$audit/diagnostico.py" "$RUNNER_TEMP/compilar.log" "$src"
   exit 1

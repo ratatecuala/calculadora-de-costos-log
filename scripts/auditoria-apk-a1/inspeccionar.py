@@ -39,7 +39,199 @@ hashes = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})
 schemes = re.findall(r'^Verified using (v[23](?:\.\d+)? scheme).*?: true',certout,re.M)
 print('Certificado SHA-256',hashes,'esquemas verificados',schemes,flush=True)
 check(hashes==[digest(cert)] and bool(schemes),'Firma debug de la identidad efímera esperada')
-m = ET.fromstring(run(analyzer,'manifest','print',apk))
+def xml_desde_aapt(path):
+    # Segundo decodificador oficial para versiones de apkanalyzer con diferencias de formato.
+    stack = []
+    first = None
+    for line in run(build/'aapt2','dump','xmltree',apk,'--file',path).splitlines():
+        current = re.match(r'^(\s*)E: ([^\s(]+)',line)
+        if current:
+            level = len(current[1])
+            while stack and stack[-1][0] >= level: stack.pop()
+            element = ET.Element(current[2])
+            if stack: stack[-1][1].append(element)
+            else: first = element
+            stack.append((level,element))
+            continue
+        attribute = re.match(r'^\s*A: (.+?)(?:\(0x[\da-fA-F]+\))?=(.*)
+resources = run(build/'aapt2','dump','resources',apk)
+ids = {i.lower(): n for i,n in re.findall(r'resource (0x[\da-fA-F]+) (?:[\w.]+:)?([\w.]+/[\w.]+)',resources)}
+def resource(ref):
+    if ref.startswith('@xml/'): return ref[1:]
+    value = re.search(r'(?:0x|@)([\da-fA-F]{8})
+    return ids.get('0x'+value[1].lower(),'') if value else ''
+def xml_resource(n):
+    return read_xml('res/xml/'+n+'.xml')
+def shape(e):
+    return (e.tag, sorted(e.attrib.items()), sorted(shape(c) for c in e))
+app = m.find('application')
+uses = m.find('uses-sdk')
+perms = sorted(attr(p,'name') for p in m if p.tag.startswith('uses-permission'))
+allowed = name+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+print('Manifiesto',m.get('package'),attr(uses,'minSdkVersion'),attr(uses,'targetSdkVersion'),'debuggable',attr(app,'debuggable'),'allowBackup',attr(app,'allowBackup'),'permisos',perms,flush=True)
+check(m.get('package')==name and attr(uses,'minSdkVersion')=='33' and attr(uses,'targetSdkVersion')=='36' and attr(app,'debuggable')=='true','Identidad, SDK y debug')
+check(set(perms)<= {allowed},'Permisos efectivos inesperados')
+if allowed in perms:
+    check(any(attr(p,'name')==allowed and attr(p,'protectionLevel') in ('signature','0x00000002','0x2','2') for p in m.findall('permission')),'Permiso interno de firma')
+exported = []
+for c in app:
+    if c.tag not in ('activity','activity-alias','receiver','service','provider'): continue
+    n = attr(c,'name')
+    e = attr(c,'exported')
+    check(bool(e) or not c.findall('intent-filter'), 'Exportación ambigua '+n)
+    if e=='true':
+        exported.append((c.tag,n,attr(c,'permission')))
+        if c.tag=='activity' and n in (name+'.MainActivity','.MainActivity'):
+            check(any({attr(x,'name') for x in fl.findall('action')}=={'android.intent.action.MAIN'} and {attr(x,'name') for x in fl.findall('category')}=={'android.intent.category.LAUNCHER'} for fl in c.findall('intent-filter')), 'Lanzador')
+        else:
+            check(c.tag=='receiver' and n=='androidx.profileinstaller.ProfileInstallReceiver' and attr(c,'permission')=='android.permission.DUMP','Componente exportado '+n)
+print('Componentes exportados',exported,flush=True)
+check(sum(t=='activity' and n in (name+'.MainActivity','.MainActivity') for t,n,_ in exported)==1,'Una actividad de entrada')
+providers=[p for p in app.findall('provider') if attr(p,'name')=='androidx.core.content.FileProvider']
+check(len(providers)==1,'FileProvider único')
+if providers:
+    p=providers[0]
+    print('FileProvider',attr(p,'authorities'),'exportado',attr(p,'exported'),'concesión por URI',attr(p,'grantUriPermissions'),flush=True)
+    check(attr(p,'authorities')==name+'.fileprovider' and attr(p,'exported')=='false' and attr(p,'grantUriPermissions')=='true','Autoridad y acceso de FileProvider')
+    check(any(attr(x,'name')=='android.support.FILE_PROVIDER_PATHS' and resource(attr(x,'resource'))=='xml/file_paths' for x in p.findall('meta-data')),'Enlace a las rutas')
+check(attr(app,'allowBackup')=='false' and resource(attr(app,'fullBackupContent'))=='xml/reglas_respaldo' and resource(attr(app,'dataExtractionRules'))=='xml/reglas_extraccion','Enlaces y política de backup')
+for n in ('file_paths','reglas_respaldo','reglas_extraccion'):
+    actual=xml_resource(n)
+    check(shape(actual)==shape(ET.parse(root/('android/app/src/main/res/xml/'+n+'.xml')).getroot()),'Recurso efectivo '+n)
+    print(n,ET.tostring(actual,encoding='unicode').strip(),flush=True)
+print('Referencias de copia',attr(app,'fullBackupContent'),attr(app,'dataExtractionRules'),flush=True)
+print('Resultado de inspección:',errors or 'conforme',flush=True)
+if errors: sys.exit(1)
+,line)
+        if attribute and stack:
+            k,v = attribute.groups()
+            k = k.replace('http://schemas.android.com/apk/res/android:',android).replace('android:',android)
+            if v.startswith('"'):
+                v = v.split('"',2)[1]
+            else:
+                v = v.split(' ',1)[0]
+            stack[-1][1].set(k, v)
+    if first is None: raise ValueError('AAPT2 no pudo leer '+path)
+    return first
+
+def read_xml(path):
+    cmd = ['manifest','print'] if path=='AndroidManifest.xml' else ['resources','xml','--file',path]
+    try:
+        return ET.fromstring(run(analyzer,*cmd,apk))
+    except (subprocess.CalledProcessError, ET.ParseError):
+        print('Lectura efectiva con aapt2:',path)
+        return xml_desde_aapt(path)
+
+m = read_xml('AndroidManifest.xml')
+resources = run(build/'aapt2','dump','resources',apk)
+ids = {i.lower(): n for i,n in re.findall(r'resource (0x[\da-fA-F]+) (?:[\w.]+:)?([\w.]+/[\w.]+)',resources)}
+def resource(ref):
+    if ref.startswith('@xml/'): return ref[1:]
+    value = re.search(r'0x[\da-fA-F]+',ref)
+    return ids.get(value[0].lower(),'') if value else ''
+def xml_resource(n):
+    return ET.fromstring(run(analyzer,'resources','xml','--file','res/xml/'+n+'.xml',apk))
+def shape(e):
+    return (e.tag, sorted(e.attrib.items()), sorted(shape(c) for c in e))
+app = m.find('application')
+uses = m.find('uses-sdk')
+perms = sorted(attr(p,'name') for p in m if p.tag.startswith('uses-permission'))
+allowed = name+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+print('Manifiesto',m.get('package'),attr(uses,'minSdkVersion'),attr(uses,'targetSdkVersion'),'debuggable',attr(app,'debuggable'),'allowBackup',attr(app,'allowBackup'),'permisos',perms,flush=True)
+check(m.get('package')==name and attr(uses,'minSdkVersion')=='33' and attr(uses,'targetSdkVersion')=='36' and attr(app,'debuggable')=='true','Identidad, SDK y debug')
+check(set(perms)<= {allowed},'Permisos efectivos inesperados')
+if allowed in perms:
+    check(any(attr(p,'name')==allowed and attr(p,'protectionLevel') in ('signature','0x00000002','0x2','2') for p in m.findall('permission')),'Permiso interno de firma')
+exported = []
+for c in app:
+    if c.tag not in ('activity','activity-alias','receiver','service','provider'): continue
+    n = attr(c,'name')
+    e = attr(c,'exported')
+    check(bool(e) or not c.findall('intent-filter'), 'Exportación ambigua '+n)
+    if e=='true':
+        exported.append((c.tag,n,attr(c,'permission')))
+        if c.tag=='activity' and n in (name+'.MainActivity','.MainActivity'):
+            check(any({attr(x,'name') for x in fl.findall('action')}=={'android.intent.action.MAIN'} and {attr(x,'name') for x in fl.findall('category')}=={'android.intent.category.LAUNCHER'} for fl in c.findall('intent-filter')), 'Lanzador')
+        else:
+            check(c.tag=='receiver' and n=='androidx.profileinstaller.ProfileInstallReceiver' and attr(c,'permission')=='android.permission.DUMP','Componente exportado '+n)
+print('Componentes exportados',exported,flush=True)
+check(sum(t=='activity' and n in (name+'.MainActivity','.MainActivity') for t,n,_ in exported)==1,'Una actividad de entrada')
+providers=[p for p in app.findall('provider') if attr(p,'name')=='androidx.core.content.FileProvider']
+check(len(providers)==1,'FileProvider único')
+if providers:
+    p=providers[0]
+    check(attr(p,'authorities')==name+'.fileprovider' and attr(p,'exported')=='false' and attr(p,'grantUriPermissions')=='true','Autoridad y acceso de FileProvider')
+    check(any(attr(x,'name')=='android.support.FILE_PROVIDER_PATHS' and resource(attr(x,'resource'))=='xml/file_paths' for x in p.findall('meta-data')),'Enlace a las rutas')
+check(attr(app,'allowBackup')=='false' and resource(attr(app,'fullBackupContent'))=='xml/reglas_respaldo' and resource(attr(app,'dataExtractionRules'))=='xml/reglas_extraccion','Enlaces y política de backup')
+for n in ('file_paths','reglas_respaldo','reglas_extraccion'):
+    actual=xml_resource(n)
+    check(shape(actual)==shape(ET.parse(root/('android/app/src/main/res/xml/'+n+'.xml')).getroot()),'Recurso efectivo '+n)
+    print(n,ET.tostring(actual,encoding='unicode').strip(),flush=True)
+print('Resultado de inspección:',errors or 'conforme',flush=True)
+if errors: sys.exit(1)
+,ref)
+    return ids.get(value[0].lower(),'') if value else ''
+def xml_resource(n):
+    return read_xml('res/xml/'+n+'.xml')
+def shape(e):
+    return (e.tag, sorted(e.attrib.items()), sorted(shape(c) for c in e))
+app = m.find('application')
+uses = m.find('uses-sdk')
+perms = sorted(attr(p,'name') for p in m if p.tag.startswith('uses-permission'))
+allowed = name+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+print('Manifiesto',m.get('package'),attr(uses,'minSdkVersion'),attr(uses,'targetSdkVersion'),'debuggable',attr(app,'debuggable'),'allowBackup',attr(app,'allowBackup'),'permisos',perms,flush=True)
+check(m.get('package')==name and attr(uses,'minSdkVersion')=='33' and attr(uses,'targetSdkVersion')=='36' and attr(app,'debuggable')=='true','Identidad, SDK y debug')
+check(set(perms)<= {allowed},'Permisos efectivos inesperados')
+if allowed in perms:
+    check(any(attr(p,'name')==allowed and attr(p,'protectionLevel') in ('signature','0x00000002','0x2','2') for p in m.findall('permission')),'Permiso interno de firma')
+exported = []
+for c in app:
+    if c.tag not in ('activity','activity-alias','receiver','service','provider'): continue
+    n = attr(c,'name')
+    e = attr(c,'exported')
+    check(bool(e) or not c.findall('intent-filter'), 'Exportación ambigua '+n)
+    if e=='true':
+        exported.append((c.tag,n,attr(c,'permission')))
+        if c.tag=='activity' and n in (name+'.MainActivity','.MainActivity'):
+            check(any({attr(x,'name') for x in fl.findall('action')}=={'android.intent.action.MAIN'} and {attr(x,'name') for x in fl.findall('category')}=={'android.intent.category.LAUNCHER'} for fl in c.findall('intent-filter')), 'Lanzador')
+        else:
+            check(c.tag=='receiver' and n=='androidx.profileinstaller.ProfileInstallReceiver' and attr(c,'permission')=='android.permission.DUMP','Componente exportado '+n)
+print('Componentes exportados',exported,flush=True)
+check(sum(t=='activity' and n in (name+'.MainActivity','.MainActivity') for t,n,_ in exported)==1,'Una actividad de entrada')
+providers=[p for p in app.findall('provider') if attr(p,'name')=='androidx.core.content.FileProvider']
+check(len(providers)==1,'FileProvider único')
+if providers:
+    p=providers[0]
+    check(attr(p,'authorities')==name+'.fileprovider' and attr(p,'exported')=='false' and attr(p,'grantUriPermissions')=='true','Autoridad y acceso de FileProvider')
+    check(any(attr(x,'name')=='android.support.FILE_PROVIDER_PATHS' and resource(attr(x,'resource'))=='xml/file_paths' for x in p.findall('meta-data')),'Enlace a las rutas')
+check(attr(app,'allowBackup')=='false' and resource(attr(app,'fullBackupContent'))=='xml/reglas_respaldo' and resource(attr(app,'dataExtractionRules'))=='xml/reglas_extraccion','Enlaces y política de backup')
+for n in ('file_paths','reglas_respaldo','reglas_extraccion'):
+    actual=xml_resource(n)
+    check(shape(actual)==shape(ET.parse(root/('android/app/src/main/res/xml/'+n+'.xml')).getroot()),'Recurso efectivo '+n)
+    print(n,ET.tostring(actual,encoding='unicode').strip(),flush=True)
+print('Resultado de inspección:',errors or 'conforme',flush=True)
+if errors: sys.exit(1)
+,line)
+        if attribute and stack:
+            k,v = attribute.groups()
+            k = k.replace('http://schemas.android.com/apk/res/android:',android).replace('android:',android)
+            if v.startswith('"'):
+                v = v.split('"',2)[1]
+            else:
+                v = v.split(' ',1)[0]
+            stack[-1][1].set(k, v)
+    if first is None: raise ValueError('AAPT2 no pudo leer '+path)
+    return first
+
+def read_xml(path):
+    cmd = ['manifest','print'] if path=='AndroidManifest.xml' else ['resources','xml','--file',path]
+    try:
+        return ET.fromstring(run(analyzer,*cmd,apk))
+    except (subprocess.CalledProcessError, ET.ParseError):
+        print('Lectura efectiva con aapt2:',path)
+        return xml_desde_aapt(path)
+
+m = read_xml('AndroidManifest.xml')
 resources = run(build/'aapt2','dump','resources',apk)
 ids = {i.lower(): n for i,n in re.findall(r'resource (0x[\da-fA-F]+) (?:[\w.]+:)?([\w.]+/[\w.]+)',resources)}
 def resource(ref):
