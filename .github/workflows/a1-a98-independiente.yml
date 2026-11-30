@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -85,6 +85,21 @@ jobs:
             console.log(archivo,'SHA256 recibido',host,'antes y después',v.antes,'escrituras',v.escrituras);
           }
           JS
+          node --input-type=module <<'JS'
+          const target=(await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(x=>x.url.includes('ensayo-a89.html'));
+          if(!target?.webSocketDebuggerUrl) throw Error('Página de ensayo no encontrada');
+          const ws=new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise((ok,bad)=>{ws.onopen=ok;ws.onerror=bad});
+          ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:"window.__ensayoA89.lecturas=async()=>[{recibido:'0'.repeat(64),antes:'a',despues:'b',escrituras:1}]"}}));
+          await new Promise((ok,bad)=>{ws.onmessage=e=>JSON.parse(e.data).id===1&&ok();setTimeout(()=>bad(Error('CDP sin respuesta')),5000)});
+          ws.close();
+          JS
+          if python3 docs/casos-dorados-a89/aceptar.py scripts/android-a1/adaptador-webview.mjs > "$RUNNER_TEMP/control-negativo.log" 2>&1; then
+            echo 'El host aceptó lecturas H1-H3 alteradas' >&2
+            exit 1
+          fi
+          grep -F 'lectura en la WebView discrepante' "$RUNNER_TEMP/control-negativo.log"
+          echo 'Control negativo H1-H3 rechazado por el host'
   regresion:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
@@ -92,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -163,7 +178,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -199,7 +214,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -283,7 +298,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 25140001f002e0882bdd905808557f17f4af7ae6
+          ref: b73e0aa93f73563aca45550e727808ee835ad2ab
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
