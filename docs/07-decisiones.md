@@ -695,3 +695,56 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-99 | **APROBADA.** Zod 4.6.7, vite 6.4.6, vitest 4.1.12, @vitejs/plugin-react 4.7.0 y vite-node 3.2.4 en la rama A1; excepción de congelación para las dos líneas de `z.record` de `src/medicion/repositorio.ts` (#57) y ajustes de Zod 4 en `src/shared/cargo.ts` y `src/shared/resources.ts` | Solo en la rama A1. Sin tocar las ramas de #57, #65 ni #34, fórmulas ni sellos; sin merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `1a4ea72`; `npm audit` 0 |
+
+## Autorización del 30-11-2026 (hora de Chile): planificación técnica de Modo Ruta (A-100)
+
+03:56 hora de Chile, en el proyecto ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271205269)):
+
+> Autorizo iniciar la planificación técnica de Modo Ruta, utilizando los archivos definitivos de Claude Design.
+>
+> * Contrasta el diseño con las funcionalidades actuales y las decisiones aprobadas en GitHub.
+> * Identifica qué podemos reutilizar y qué debemos desarrollar.
+> * Define las etapas de implementación, dependencias y criterios de aceptación.
+> * Integra en la planificación GPS, OCR, catálogo vehicular, combustible, TAG, funcionamiento offline y cotizaciones.
+> * Separa las decisiones pendientes de las funcionalidades aprobadas.
+> * Documenta el plan en una rama independiente para auditoría de GPT.
+>
+> Mantener React, TypeScript y Capacitor.
+> Exclusivamente planificación documental. No modificar código funcional, intervenir A1, instalar herramientas, desplegar ni generar gastos.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100 | **APROBADA.** Planificación técnica de Modo Ruta con los archivos definitivos de Claude Design, con React, TypeScript y Capacitor | Solo documentación, en rama independiente. **No autoriza** código funcional, intervenir A1, instalar herramientas, desplegar ni gastos. Las decisiones D-MR-1 a D-MR-14 siguen pendientes | [37 · Plan de Modo Ruta](37-plan-modo-ruta.md), rama `claude/modo-ruta-plan` |
+
+## Decisión del 30-11-2026 (hora de Chile): decisiones de Modo Ruta (A-101)
+
+04:13 hora de Chile, el propietario pidió incorporar la auditoría de GPT y la capa de análisis económico y presentar las decisiones pendientes (A-100b, [registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271506084)). 04:18 hora de Chile: en la tarjeta de decisión, ante **«¿Apruebas las 14 decisiones de Modo Ruta como las recomiendo?»**, eligió literalmente **«Sí, aprobar las 14»** ([registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271585041)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100b | **APROBADA.** Incorporar la auditoría de GPT y la capa de análisis económico (complemento de A-100); distinguir el candidato funcional privado del MVP comercial | Solo documentación; sin intervenir A1 ni programar | [37](37-plan-modo-ruta.md) versión 2 |
+| A-101 | **APROBADAS** D-MR-1 a D-MR-14 según [37 §8](37-plan-modo-ruta.md#8-decisiones-pendientes-del-propietario): Modo Ruta oscuro solo en Android; GPS en viaje iniciado, sin «todo el tiempo»; sin cierre ni cancelación automáticos; procedencia por partida; rendimiento sugerido y confirmado; A-51 vigente; margen A-50; sin nube; combustible, peajes y ruta manuales hasta fuentes aprobadas; piloto C-1 de 15 versiones; barra de cuatro pestañas; sin coeficientes inventados | MR0 cerrada en lo documental. **No autoriza** programar MR1–MR9, intervenir A1, instalar, desplegar, crear cuentas ni gastos. Cada fuente externa requiere aprobación propia | PR #69 |
+
+## Pedido del 30-11-2026 (hora de Chile): contratos técnicos definitivos de Modo Ruta (A-100c)
+
+05:02 hora de Chile ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7272446661)): corregir las inconsistencias documentales señaladas por GPT y preparar los contratos técnicos definitivos de Modo Ruta, incluida la capa de análisis económico, para la validación posterior de Codex.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100c | **APROBADA.** Coherencia de [37](37-plan-modo-ruta.md) y contratos definitivos en [38](38-contrato-modo-ruta.md) v1.0 | Solo planificación documental; **no** inicia MR1 ni interviene A1 | PR #69 |
+
+## Pedido del 30-11-2026 (hora de Chile): contratos de Modo Ruta, versión 1.1 (A-100d)
+
+05:08 hora de Chile ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7272612887)): preparar la versión 1.1 del contrato resolviendo la [auditoría de GPT sobre `dfbc346`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/69#issuecomment-7272508412), manteniendo las 14 decisiones de A-101 y la capa complementaria de análisis económico.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100d | **APROBADA.** [38](38-contrato-modo-ruta.md) v1.1, preparada para la validación independiente y documental de Codex | No modificar A-89, implementar funcionalidades ni intervenir A1. MR1 sigue requiriendo A1 aceptada, cierre técnico de MR0 y autorización expresa | PR #69 |
+
+## Decisión del 30-11-2026 (hora de Chile): plazo de recuperación de viajes cancelados (A-102)
+
+05:42 hora de Chile ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7273256185)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-102 | **APROBADA.** 30 días como ventana de recuperación rápida de viajes cancelados, sin eliminación automática. Codex validará el contrato 1.1 después de A1 | La compilación de A1 la gestiona Codex en GitHub. No iniciar MR1 ni trabajos adicionales por ahora | [38](38-contrato-modo-ruta.md) §3.5 (v1.1.1), PR #69 |
