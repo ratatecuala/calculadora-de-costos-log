@@ -11,7 +11,10 @@ src="$GITHUB_WORKSPACE/producto"
 base=/var/tmp/ensayo-a1
 sudo install -d -m 755 "$base" "$base/tools" "$base/repo" "$base/dist"
 sudo cp "$audit"/* "$base/tools/"
-sudo chmod -R a+rX "$base/tools"
+sudo chown -R root:root "$base/tools"
+sudo chmod -R a+rX,go-w "$base/tools"
+sudo useradd -m -d "$base/auditor" -s /bin/bash a1audit
+sudo install -d -m 0750 -o root -g a1audit "$base/referencias" "$base/resultado"
 sudo useradd -m -d "$base/usuario" -s /bin/bash a1build
 sudo install -d -o a1build -g a1build -m 700 "$base/trabajo"
 sudo install -d -o runner -g runner -m 755 "$base/repo" "$base/dist"
@@ -38,6 +41,17 @@ echo "Candidato $CANDIDATO; imagen $ImageOS / $ImageVersion; disco inicial $free
 node --version
 "$java/bin/java" -version
 python3 "$audit/sdk.py"
+# Fuentes comparativas extraídas por el controlador del objeto Git fijo; el compilador
+# y el auditor carecen de escritura sobre las fuentes, las herramientas y las instantáneas.
+for rule in file_paths reglas_respaldo reglas_extraccion; do
+  git -C "$src" show "$CANDIDATO:android/app/src/main/res/xml/$rule.xml" | sudo tee "$base/referencias/$rule.xml" >/dev/null
+  sudo chmod 0444 "$base/referencias/$rule.xml"
+done
+reader=(sudo ip netns exec a1 setpriv --reuid=a1audit --regid=a1audit --clear-groups --bounding-set=-all --no-new-privs
+        env -i "HOME=$base/auditor" "PATH=$java/bin:/usr/bin:/bin" "JAVA_HOME=$java" "ANDROID_HOME=$ANDROID_HOME"
+        "LANG=C.UTF-8" "CANDIDATO=$CANDIDATO" "PYTHONUNBUFFERED=1")
+"${reader[@]}" python3 -I "$base/tools/inspeccionar.py" pruebas "$base/auditor" "$ANDROID_HOME" "$base/referencias"
+
 (
   cd "$src/android"
   echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
@@ -118,32 +132,39 @@ echo 'Resolución con caché nuevo y repositorio sellado conforme.'
 count=$(find "$base/repo" -type f ! -name '*.ausente' | wc -l)
 echo "Aprovisionamiento terminado. Archivos Maven disponibles: $count. Solo loopback."
 test "$(df -PB1 "$base" | awk 'NR==2{print $4}')" -ge 3221225472
-"${offline[@]}" "${common[@]}" bash -c '
-set -eu
-cd "$1"
-test -z "$(git status --porcelain)"
-keytool -genkeypair -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -alias androiddebugkey -file "$HOME/debug.der" >/dev/null 2>&1
-' _ "$p"
-sudo cp "$base/usuario/debug.der" "$RUNNER_TEMP/public.der"
-# Un solo intento real. No exponer la salida del compilador a los logs públicos.
-echo "Inicio del segundo ensayo autorizado: una compilación con solo loopback"
+# El controlador genera la identidad esperada antes de entregar al compilador
+# la clave debug de esta VM. El DER esperado nunca es escribible por a1build.
+control="$base/identidad"
+sudo install -d -m 0700 -o root -g root "$control"
+sudo "$java/bin/keytool" -genkeypair -keystore "$control/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+sudo "$java/bin/keytool" -exportcert -keystore "$control/debug.keystore" -storepass android -alias androiddebugkey -file "$control/public.der" >/dev/null 2>&1
+sudo install -o root -g a1audit -m 0440 "$control/public.der" "$base/referencias/public.der"
+sudo cat "$control/debug.keystore" | "${offline[@]}" "${common[@]}" bash -ec 'umask 077; cat > "$ANDROID_USER_HOME/debug.keystore"'
+sudo rm -f -- "$control/debug.keystore"
+echo -n 'Identidad debug anterior a la compilación, certificado DER SHA-256: '
+sudo sha256sum "$base/referencias/public.der" | cut -d' ' -f1
+"${offline[@]}" "${common[@]}" bash -ec 'cd "$1"; test -z "$(git status --porcelain)"; test ! -w "$2/referencias"; test ! -w "$2/resultado"; test ! -w "$2/tools/inspeccionar.py"' _ "$p" "$base"
+echo "Tercer ensayo: inicio de la única compilación A1 con solo loopback"
 if ! "${offline[@]}" "${common[@]}" bash -c 'cd "$1"; npm run android:apk' _ "$p" > "$RUNNER_TEMP/compilar.log" 2>&1; then
   python3 "$audit/diagnostico.py" "$RUNNER_TEMP/compilar.log" "$src"
   exit 1
 fi
-# Registrar de forma independiente el resultado del empaquetado antes del inspector.
-"${offline[@]}" "${common[@]}" bash -ec '
-  apk="$1/salida-android/medicion-a1-debug.apk"
-  packaged="$1/android/app/build/outputs/apk/debug/app-debug.apk"
-  cmp -s "$apk" "$packaged"
-  printf "APK generada. Bytes: %s. SHA-256: " "$(stat -c %s "$apk")"
-  sha256sum "$apk" | cut -d" " -f1
-  "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >"$HOME/firma.txt"
-  expected=$(sha256sum "$HOME/debug.der" | cut -d" " -f1)
-  grep -Fqx "Signer #1 certificate SHA-256 digest: $expected" "$HOME/firma.txt"
-  echo "Firma comprobada. Certificado SHA-256: $expected"
-' _ "$p"
-sudo cp "$RUNNER_TEMP/public.der" "$base/dist/public.der"
-sudo chmod 444 "$base/dist/public.der"
-"${offline[@]}" "${common[@]}" python3 "$base/tools/inspeccionar.py" "$p" "$ANDROID_HOME" "$base/dist/public.der"
+echo 'Empaquetado A1 terminado con código cero.'
+sudo pkill -KILL -u a1build 2>/dev/null || true
+# Leer con privilegios del constructor y escribir en destinos controlados por root.
+snapshot() {
+  "${offline[@]}" "${common[@]}" bash -ec 'test -f "$1" && test ! -L "$1"; exec cat -- "$1"' _ "$1" | sudo tee "$base/resultado/$2" >/dev/null
+  sudo chown root:a1audit "$base/resultado/$2"
+  sudo chmod 0440 "$base/resultado/$2"
+}
+snapshot "$p/salida-android/medicion-a1-debug.apk" copia.apk
+snapshot "$p/android/app/build/outputs/apk/debug/app-debug.apk" gradle.apk
+snapshot "$p/salida-android/medicion-a1-debug.json" registro.json
+"${reader[@]}" bash -ec '
+  test ! -w "$1" && test ! -w "$2" && test ! -w "$3"
+  for f in "$1"/* "$2"/*; do test -r "$f" && test ! -w "$f"; done
+  test ! -r "$4/usuario/.android/debug.keystore"
+  echo "Controlador: huellas de las dos instantáneas protegidas"
+  sha256sum "$1/copia.apk" "$1/gradle.apk"
+' _ "$base/resultado" "$base/referencias" "$base/tools/inspeccionar.py" "$base"
+"${reader[@]}" python3 -I "$base/tools/inspeccionar.py" inspeccionar "$base/resultado" "$ANDROID_HOME" "$base/referencias" "$base/referencias/public.der"
