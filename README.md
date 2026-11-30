@@ -1,5 +1,7 @@
 # Calculadora y cotizador de fletes — nombre pendiente
 
+> **29-11-2026 · Viajes personales (#12).** [Preparación local del CSV](datos/pruebas-campo/preparar-csv.md). Se conserva la evidencia original y se cotejan posibles coincidencias antes de incorporar un viaje. El ensayo usa datos ficticios.
+
 > **Nombre comercial:** PENDIENTE DE DECISIÓN (#13). El nombre técnico del repositorio no es la marca.
 
 Herramienta web **gratuita** para **transportistas independientes y fletes livianos en Chile**: calcula cuánto cuesta un traslado, ayuda a decidir el precio y genera una **cotización profesional** para el cliente sin revelarle los costos internos.
