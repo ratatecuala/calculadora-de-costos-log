@@ -25,6 +25,7 @@
 | Contratos compartidos (ruta, vehículo, cotización, snapshot v3, procedencia, enlace a Maps) | `src/shared/` | 1.580 líneas | No |
 | Contrato de campo de Codex (huellas, paquetes, intervalos) | `src/shared/campo/` (rama de #57) | 730 líneas | No |
 | Lógica de la herramienta de medición: modelo, cálculos, presupuesto A-89, repositorio con inmutabilidad, sellos, exportación CSV, respaldo | `src/medicion/*.ts` (rama de #57) | 2.460 líneas | Solo `almacen.ts` (IndexedDB) y `foto.ts` (canvas) |
+| Motor A-89 experimental de Codex: modalidades, estados por partida, snapshot v4, adaptador real | PR #65 (`codex/a89-motor-experimental`, `3dfd932`), flag `VITE_FF_MODALIDADES_A89` apagada | 3.100 líneas añadidas | No (cálculo); sus pantallas sí |
 | Pantallas de la herramienta de medición | `src/medicion/**/*.tsx` + CSS | 3.090 + 930 líneas | Sí (React DOM) |
 | App comercial (cotizador): pantallas, almacenamiento local, cuentas | `src/web/` | 7.080 líneas + 1.000 de CSS | Sí |
 | Worker de Cloudflare (`/api/route`, contador en Durable Object) | `src/server/` | 1.270 líneas | No aplica (servidor) |
@@ -97,6 +98,7 @@ Criterios, en orden de peso: reutilización del código y de las pruebas existen
 |---|---|---|
 | Motor de costos (`src/engine`) y casos dorados 64/64 | 100 % | Ninguno |
 | Contratos y snapshot v3 (`src/shared`) | 100 % | Ninguno |
+| Motor A-89 de #65 (snapshot v4, 23 escenarios con 184 cifras y 115 estados, históricos H1–H3, dos convenciones de redondeo) | 100 % | Ninguno; se fija como referencia la versión `3dfd932` antes de A1 (§19.1) |
 | Contrato de campo de Codex (`src/shared/campo`) y paquete para la CLI de #55 | 100 % | Ninguno |
 | Lógica de medición A-89 (cálculos, presupuesto, repositorio inmutable, sellos, CSV) | ~100 % | Ninguno; el repositorio ya recibe un `Almacen` |
 | `Almacen` (IndexedDB) | Interfaz 100 % | Adaptador SQLite nativo en la etapa A3 (opcional en A1) |
@@ -136,7 +138,7 @@ Criterios, en orden de peso: reutilización del código y de las pruebas existen
 ### 5.3 Respaldos (tres capas)
 
 1. **Respaldo manual que ya existe** (JSON con huella, importación atómica): en nativo se guarda en Descargas o se comparte con la hoja de Android (Drive, WhatsApp, correo). Disponible desde la etapa A2 (en A1 funciona como en la web).
-2. **Copia de seguridad de Android** (*Auto Backup* a la cuenta Google del usuario): gratis y automática, hasta 25 MB por app. Se configura qué carpetas entran con `dataExtractionRules`. **POR VALIDAR** en un teléfono real que incluya los datos del WebView o, desde la etapa A3, la base SQLite y las fotos. No reemplaza al respaldo manual.
+2. **Copia de seguridad de Android** (*Auto Backup* a la cuenta Google del usuario): gratis y automática, hasta 25 MB por app. Se configura qué carpetas entran con `dataExtractionRules`. **Por defecto se excluyen** tokens de sesión, mediciones sensibles, fotos y trazas GPS (§19.2). **POR VALIDAR** en un teléfono real que incluya los datos del WebView o, desde la etapa A3, la base SQLite y las fotos. No reemplaza al respaldo manual.
 3. **Nube propia (Supabase)**, opcional y con cuenta: etapa A6, requiere autorizar migraciones y staging. Las fotos **no** suben por defecto.
 
 **Aviso para el usuario:** desinstalar la app borra los datos que no estén respaldados. La app debe recordar el último respaldo, como ya lo hace la pantalla Respaldo.
@@ -347,7 +349,7 @@ Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudfla
 
 | Etapa | Qué entrega | Aceptación | Autorización necesaria | Costo |
 |---|---|---|---|---|
-| **A0 · Decisiones** | Respuestas a D-AND-1 a D-AND-7 (§16); auditoría de GPT de este documento | Decisiones registradas en #43 y docs/07 | Tuya | $0 |
+| **A0 · Decisiones** | Respuestas a D-AND-1 a D-AND-7 (§16); condiciones de Codex (§19); auditoría de GPT de este documento | Decisiones registradas en #43 y docs/07; referencia del motor fijada en #65 `3dfd932`; matriz de pruebas y seguridad de Codex conciliada | Tuya | $0 |
 | **A1 · Esqueleto Android** | Capacitor 8 en el repositorio, carpeta `android/`, la herramienta de medición **tal cual** dentro del APK, botón Atrás y márgenes de sistema. APK *debug* para ti | Abre en modo avión; alta, viaje, recarga, historial y respaldo funcionan igual que en la web; pruebas existentes en verde; prueba de aislamiento del núcleo | Instalar dependencias y crear la carpeta `android/` | $0 |
 | **A2 · Plataforma y respaldos** | Puertos con adaptadores web y nativo; respaldo y CSV con Filesystem/Share; abrir Maps y Waze; APK firmado con tu llave | Respaldo exportado e importado entre dos teléfonos; Waze y Maps abren con el destino | Crear la llave de firma (la creas tú) | $0 |
 | **A3 · Base local durable** | Adaptador SQLite para `Almacen`, migración automática desde IndexedDB, fotos como archivos, Auto Backup configurado | Los datos sobreviven a la actualización del APK; migración probada con datos de A1; Auto Backup verificado | Tuya | $0 |
@@ -386,6 +388,30 @@ Ninguna etapa se desbloquea sola. Las etapas A1 a A5 no tocan Supabase, Cloudfla
 - No se generó ni publicó ningún APK.
 
 ---
+
+## 19. Observaciones de Codex incorporadas (revisión del 29-11-2026)
+
+Codex revisó este documento en `252354b` ([comentario en #66](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266619367)) y coincide en Capacitor con recursos locales, puertos de plataforma y #57 como primer candidato privado, sujeto a D-AND-1. Sus puntos quedan como **condiciones para cerrar A0**, a conciliar por GPT y el propietario con la matriz de pruebas y seguridad que entrega Codex:
+
+### 19.1 Referencia fija del motor y tipos de evidencia
+- Antes de A1 se fija como referencia del motor **#65 en `3dfd932`**: snapshot v4, 23 escenarios con 184 cifras y 115 estados, históricos H1–H3 y las dos convenciones de redondeo. El APK debe reproducir exactamente esos resultados.
+- La prueba de #57 en un teléfono por el navegador y una APK nativa son **evidencias distintas**: lo validado en la web no se da por validado en el APK.
+
+### 19.2 Caminos de datos y respaldos
+- Se distinguen dos caminos: **Chrome/PWA → APK**, que solo se puede hacer exportando e importando el respaldo desde el origen web (son almacenamientos separados), y **WebView A1 → SQLite A3**, una migración interna del mismo paquete y del mismo dueño.
+- Falta diseñar el **puente comercial para usuarios anónimos** (historial local del cotizador hacia la app) y la **custodia de los diferidos** (cotizaciones pendientes de copiar a la cuenta).
+- SQLCipher/Keystore y Auto Backup requieren acordar: qué datos entran, qué pasa al cambiar de teléfono, al iniciar una sesión nueva y al restaurar **sin la clave del teléfono de origen** (las claves del Keystore no viajan en las copias). Por defecto quedan fuera de las copias automáticas los tokens, la medición sensible, las fotos y las trazas.
+
+### 19.3 Autenticación (A6)
+- Con Credential Manager: probar que el token es para el **cliente correcto** (audiencia) y la **cuenta correcta**.
+- Con OAuth web: navegador del sistema con PKCE y retorno verificado; **no** heredar `window.location.origin` (en la app es `https://localhost`).
+- Repetir las pruebas de cuentas A/B, anónimo, RPC y proyección pública (`client_quotes`) desde la app.
+- Decisión explícita: si alguna medición privada podrá salir del teléfono. **Por defecto permanece local.**
+
+### 19.4 GPS y entorno de ejecución
+- Definir la interrupción visible (notificación y aviso en la app si el sistema corta la captura), la salida manual y que la captura **se cierre de verdad** al terminar, también con la pantalla bloqueada.
+- Acordar la versión mínima de Android y de WebView y validar en el entorno real lo que usa el núcleo (por ejemplo, `BigInt`).
+- El APK firmado de A2 sigue siendo un **candidato privado**: compartirlo requiere prueba en dispositivo, revisión de privacidad y autorización del canal de distribución.
 
 ## 18. Fuentes técnicas consultadas (29-11-2026, hora de Chile)
 
