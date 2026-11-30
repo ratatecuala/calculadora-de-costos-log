@@ -1,0 +1,81 @@
+name: A1 · Inventario de dependencias Android y web
+on:
+  push:
+    branches: ['codex/a1-auditoria-dependencias-3c1e4c2']
+permissions:
+  contents: read
+jobs:
+  inventario:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3c1e4c2b0f20d5b56e37d6c11e68c24e1be4abb3
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - name: Dependencias incluidas en el JS web del ensayo
+        run: |
+          VITE_FF_MEDICION=1 VITE_ENSAYO_A89=1 ./node_modules/.bin/vite build --config vite.medicion.config.ts --sourcemap=hidden
+          python3 - <<'PY'
+          import glob,json
+          paths=glob.glob('dist-medicion/assets/*.js.map')
+          assert paths, "Sin mapas"
+          files={s for p in paths for s in json.load(open(p))['sources']}
+          for pkg in ['zod','vite','vitest','tinypool','esbuild','@vitest/mocker']:
+              found=[s for s in files if '/node_modules/'+pkg+'/' in s]
+              print(pkg, len(found), 'modulos en los mapas del bundle de ensayo')
+          PY
+      - name: Resolver Maven de debug y herramientas declaradas, sin compilar APK
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ./node_modules/.bin/cap sync android
+          cd android
+          echo '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          echo 'distributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c' >> gradle/wrapper/gradle-wrapper.properties
+          cat > "$RUNNER_TEMP/a1-inventario.gradle" <<'GRADLE'
+          gradle.projectsEvaluated {
+              def root = gradle.rootProject
+              root.tasks.register('inventarioA1') {
+                  doLast {
+                      def mods = new TreeSet()
+                      def configs = [root.project(':app').configurations.getByName('debugRuntimeClasspath'), root.buildscript.configurations.getByName('classpath')]
+                      configs.each { cfg ->
+                          cfg.resolvedConfiguration.rethrowFailure()
+                          cfg.incoming.resolutionResult.allComponents.each { c ->
+                              if (c.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
+                                  mods.add(c.id.group + ':' + c.id.module + '@' + c.id.version)
+                              }
+                          }
+                      }
+                      assert !mods.isEmpty()
+                      new File(System.getenv('RUNNER_TEMP'), 'a1-maven.txt').text = mods.join('\n') + '\n'
+                  }
+              }
+          }
+          GRADLE
+          bash gradlew --no-daemon -q -I "$RUNNER_TEMP/a1-inventario.gradle" inventarioA1
+      - name: Consultar OSV con las versiones Maven resueltas
+        run: |
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          deps=pathlib.Path(os.environ['RUNNER_TEMP'],'a1-maven.txt').read_text().splitlines()
+          findings=0
+          for i in range(0,len(deps),200):
+              batch=deps[i:i+200]
+              queries=[{'package':{'ecosystem':'Maven','name':d.rsplit('@',1)[0]},'version':d.rsplit('@',1)[1]} for d in batch]
+              req=urllib.request.Request('https://api.osv.dev/v1/querybatch',data=json.dumps({'queries':queries}).encode(),headers={'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as response: results=json.load(response)['results']
+              assert len(results)==len(batch)
+              for dep,result in zip(batch,results):
+                  ids=[v['id'] for v in result.get('vulns',[])]
+                  findings+=len(ids)
+                  print(dep, ' '.join(ids) if ids else '-')
+          print('RESUMEN MAVEN',len(deps),'coordenadas;',findings,'coincidencias OSV')
+          PY
