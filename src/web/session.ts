@@ -18,7 +18,10 @@
 import { compareRoutes, type Comparison } from '../engine/compare';
 import { buildCostItems, EMPTY_PARAMS, type TripParams } from '../engine/inputs';
 import { computeMeasures } from '../engine/measures';
-import type { CostItem, Measures } from '../engine/types';
+import { calcularModalidad, prepararPartidasDeTramos, sumarTramos, type EstadoPartida, type Modalidad } from '../engine/modalidad';
+import { DECLARACIONES_DIRECTAS, esPartidaDirecta, type DeclaracionDirecta, type PartidaDirecta } from '../shared/modalidad';
+import { CAMPOS_PARTIDA, composicionValida, estadosValidos, type Composicion, type EstadosPartidas } from './modalidadDraft';
+import type { CostItem, ItemId, Measures } from '../engine/types';
 import {
   MANUAL_MESSAGES,
   type ManualReason,
@@ -124,10 +127,17 @@ export const CAMPOS_ECONOMICOS = [...PARAM_KEYS, 'margin', 'surcharges'] as Camp
 export interface OrigenDato {
   tipo: 'usuario' | 'ejemplo' | 'vehiculo';
   fecha: string | null;
+  motivo?: string;
 }
 export type OrigenesDatos = Partial<Record<CampoEconomico, OrigenDato>>;
 
-export interface SessionState {
+interface DatosModalidad {
+  modalidad?: Modalidad;
+  estadosPartidas?: EstadosPartidas;
+  composicion?: Composicion;
+}
+
+export interface SessionState extends DatosModalidad {
   inputs: AddressInputs;
   habitual: RouteState;
   comparison: RouteState;
@@ -174,7 +184,7 @@ export interface SessionState {
  * La ruta del proveedor NO se guarda (retención A-38): se vuelve a calcular. El precio tampoco:
  * se confirma de nuevo con el costo vigente.
  */
-export interface DraftData {
+export interface DraftData extends DatosModalidad {
   inputs: AddressInputs;
   params: TripParams;
   declaredZeros?: ZeroDefaultCost[];
@@ -218,6 +228,7 @@ export interface RouteComputation {
   source: MixedSource;
   items: CostItem[];
   measures: Measures;
+  modal?: ReturnType<typeof calcularModalidad>;
 }
 
 const emptyRoute = (): RouteState => ({
@@ -259,13 +270,27 @@ export function origenesValidos(raw: unknown): OrigenesDatos {
   const out: OrigenesDatos = {};
   if (typeof raw !== 'object' || raw === null) return out;
   for (const k of CAMPOS_ECONOMICOS) {
-    const o = (raw as Record<string, unknown>)[k] as { tipo?: unknown; fecha?: unknown } | undefined;
+    const o = (raw as Record<string, unknown>)[k] as { tipo?: unknown; fecha?: unknown; motivo?: unknown } | undefined;
     if (!o || typeof o !== 'object') continue;
     if (o.tipo !== 'usuario' && o.tipo !== 'ejemplo' && o.tipo !== 'vehiculo') continue;
     const fecha = typeof o.fecha === 'string' && FECHA_ISO.test(o.fecha) ? o.fecha : null;
-    out[k] = { tipo: o.tipo, fecha };
+    const motivo = Object.values(DECLARACIONES_DIRECTAS).find(d => d.campo === k && d.motivo === o.motivo)?.motivo;
+    out[k] = { tipo: o.tipo, fecha, ...(o.tipo === 'usuario' && motivo ? { motivo } : {}) };
   }
   return out;
+}
+
+/** Los estados experimentales antiguos sin respaldo requieren una nueva declaración. */
+function estadosRecuperados(raw: unknown, origins: OrigenesDatos | undefined): EstadosPartidas {
+  const estados = estadosValidos(raw);
+  for (const id of Object.keys(estados) as ItemId[]) {
+    if (estados[id] === 'cero_comprobado') estados[id] = 'desconocido';
+    if (estados[id] !== 'no_aplicable') continue;
+    const declaracion = esPartidaDirecta(id) ? DECLARACIONES_DIRECTAS[id] : null;
+    const origen = declaracion && origins?.[declaracion.campo];
+    if (!declaracion || origen?.tipo !== 'usuario' || origen.motivo !== declaracion.motivo) estados[id] = 'desconocido';
+  }
+  return estados;
 }
 
 export class QuoteSession {
@@ -279,8 +304,13 @@ export class QuoteSession {
   constructor(
     private readonly client: RouteClient,
     initial: Partial<SessionState> = {},
+    private readonly recordarModalidad?: (modalidad: Modalidad) => void,
   ) {
     this.state = { ...initialState(), ...initial };
+    if (initial.modalidad) {
+      this.state.estadosPartidas = estadosRecuperados(initial.estadosPartidas, initial.origins);
+      this.state.composicion = composicionValida(initial.composicion);
+    }
     this.baseline = JSON.stringify(this.draftData());
   }
 
@@ -294,6 +324,33 @@ export class QuoteSession {
   private set(next: Partial<SessionState>): void {
     this.state = { ...this.state, ...next };
     for (const l of this.listeners) l();
+  }
+
+  elegirModalidad(modalidad: Modalidad): void {
+    if (!this.state.modalidad || modalidad === this.state.modalidad) return;
+    this.set({ modalidad, priceBasis: null });
+    this.recordarModalidad?.(modalidad);
+  }
+
+  establecerEstadoPartida(id: ItemId, estado: EstadoPartida | null): void {
+    if (!this.state.modalidad || estado === 'excluido_modalidad' || estado === 'cero_comprobado' || estado === 'no_aplicable') return;
+    if (estado === 'excluido_usuario' && id !== 'desgaste' && id !== 'gastosFijos') return;
+    const estadosPartidas = { ...this.state.estadosPartidas };
+    if (estado === null) delete estadosPartidas[id];
+    else estadosPartidas[id] = estado;
+    this.set({ estadosPartidas });
+  }
+
+  declararPartida(id: PartidaDirecta, estado: DeclaracionDirecta): void {
+    if (!this.state.modalidad) return;
+    const { campo, motivo } = DECLARACIONES_DIRECTAS[id];
+    const valor = campo === 'tolls' && estado === 'desconocido' ? null : 0;
+    const origen: OrigenDato = { tipo: 'usuario', fecha: fechaLocal(), ...(estado === 'no_aplicable' ? { motivo } : {}) };
+    this.editarParametros({ [campo]: valor }, origen, { [id]: estado });
+  }
+
+  establecerComposicion(composicion: Composicion): void {
+    if (this.state.modalidad) this.set({ composicion: composicionValida(composicion) });
   }
 
   // ---- Entradas (nunca consultan) ----
@@ -405,6 +462,7 @@ export class QuoteSession {
       tramos: c.legs.map((l) => [l.km, l.minutes]),
       vehiculo: this.state.vehicle?.id ?? null,
       params: this.state.params,
+      ...(c.modal ? { modalidad: this.state.modalidad, cobertura: c.modal.cobertura } : {}),
       costo: [c.measures.cost.type, c.measures.cost.value],
     });
   }
@@ -457,6 +515,7 @@ export class QuoteSession {
       wearPerKm: profile.wearPerKm,
     };
     this.set({
+      ...this.actualizarEstados(VEHICLE_FIELDS),
       vehicle: applied,
       params: { ...this.state.params, kmPerL: applied.kmPerL, wearPerKm: applied.wearPerKm },
       origins: this.originsWith(VEHICLE_FIELDS, { tipo: 'vehiculo', fecha: (this.vehicleDate = fechaLocalDeIso(profile.updatedAt)) }),
@@ -476,6 +535,7 @@ export class QuoteSession {
     const v = this.state.vehicle;
     if (!v) return;
     this.set({
+      ...this.actualizarEstados(VEHICLE_FIELDS),
       params: { ...this.state.params, kmPerL: v.kmPerL, wearPerKm: v.wearPerKm },
       origins: this.originsWith(VEHICLE_FIELDS, { tipo: 'vehiculo', fecha: this.vehicleDate }),
       textIssues: this.textIssuesWithout(['params.kmPerL', 'params.wearPerKm']),
@@ -524,7 +584,8 @@ export class QuoteSession {
       inputs: s.inputs,
       params: s.params,
       declaredZeros: s.declaredZeros,
-      origins: this.originsForDraft(),
+      origins: s.modalidad ? s.origins : this.originsForDraft(),
+      ...(s.modalidad ? { modalidad: s.modalidad, estadosPartidas: s.estadosPartidas, composicion: s.composicion } : {}),
       margin: s.margin,
       surcharges: s.surcharges,
       vehicle: s.vehicle,
@@ -590,6 +651,11 @@ export class QuoteSession {
     const inputs = { ...d.inputs };
     const next: SessionState = {
       ...initialState(),
+      ...(this.state.modalidad ? {
+        modalidad: d.modalidad === 'simplificada' ? 'simplificada' as const : 'detallada' as const,
+        estadosPartidas: estadosRecuperados(d.estadosPartidas, d.origins),
+        composicion: composicionValida(d.composicion),
+      } : {}),
       habitual: this.recoveredRoute(inputs, d.manualRoute ?? null),
       inputs,
       params: { ...d.params },
@@ -674,19 +740,42 @@ export class QuoteSession {
    * onChange con él), así que no se pierde nada escrito.
    */
   setParams(partial: CostEdits, origin: ParamOrigin = 'usuario'): void {
+    this.editarParametros(partial, { tipo: origin, fecha: origin === 'ejemplo' ? null : fechaLocal() });
+  }
+
+  private editarParametros(partial: CostEdits, origen: OrigenDato, declaracion?: EstadosPartidas): void {
     const { helpers = this.state.params.helpers, loadMinutes = this.state.params.loadMinutes } = partial;
     const declaredZeros = ZERO_DEFAULT_COSTS.filter((key) =>
       key in partial ? partial[key] === 0 : this.state.declaredZeros.includes(key),
     );
     // A-88: cada campo tocado registra quién lo fijó y cuándo (fecha local del evento).
     const touched = PARAM_KEYS.filter((k) => k in partial);
+    const estados = this.actualizarEstados(touched);
+    if (estados.estadosPartidas && origen.tipo === 'usuario') {
+      const edited = estados.estadosPartidas;
+      for (const [key, id] of [['tolls', 'peajes'], ['otherCosts', 'otros'], ['helpers', 'ayudantes']] as const) {
+        if (partial[key] === 0) edited[id] = 'cero_declarado';
+        if (partial[key] === null) edited[id] = 'desconocido';
+      }
+      Object.assign(edited, declaracion);
+    }
     this.set({
+      ...estados,
       params: { ...this.state.params, ...partial, helpers: helpers ?? 0, loadMinutes: loadMinutes ?? 0 },
       declaredZeros,
-      origins: this.originsWith(touched, { tipo: origin, fecha: origin === 'ejemplo' ? null : fechaLocal() }),
+      origins: this.originsWith(touched, origen),
       textIssues: this.textIssuesWithout(Object.keys(partial).map((k) => `params.${k}`)),
     });
   }
+  private actualizarEstados(campos: readonly (keyof TripParams)[]): Pick<DatosModalidad, 'estadosPartidas'> {
+    if (!this.state.modalidad) return {};
+    const estadosPartidas = { ...this.state.estadosPartidas };
+    for (const [id, claves] of Object.entries(CAMPOS_PARTIDA) as Array<[ItemId, readonly (keyof TripParams)[]]>) {
+      if (estadosPartidas[id] !== 'excluido_usuario' && claves.some((k) => campos.includes(k))) delete estadosPartidas[id];
+    }
+    return { estadosPartidas };
+  }
+
   /** Solo considera los campos que la acción sustituirá, incluido un texto que aún no se pudo interpretar. */
   wouldReplaceCosts(next: Partial<TripParams>): boolean {
     const { params, textIssues, declaredZeros } = this.state;
@@ -867,21 +956,49 @@ export class QuoteSession {
       return null;
     }
     if (legs.length === 0 || legs.some((l) => l.km === null || l.minutes === null)) return null;
-    const km = legs.reduce((s, l) => s + (l.km ?? 0), 0);
-    const minutes = legs.reduce((s, l) => s + (l.minutes ?? 0), 0);
+    const modalidad = this.state.modalidad;
+    const km = modalidad ? sumarTramos(legs.map((l) => l.km!)) : legs.reduce((s, l) => s + (l.km ?? 0), 0);
+    const minutes = modalidad ? sumarTramos(legs.map((l) => l.minutes!)) : legs.reduce((s, l) => s + (l.minutes ?? 0), 0);
     const params = kind === 'evitarPeajes' ? { ...this.state.params, tolls: this.state.tollsComparison } : this.state.params;
-    const items = buildCostItems(km, minutes, params);
-    const measures = computeMeasures({
-      items,
-      margin: this.state.margin,
-      surcharges: this.state.surcharges,
-      price,
-    });
+    const entrada = { margin: this.state.margin, surcharges: this.state.surcharges, price };
+    const crudas = modalidad ? prepararPartidasDeTramos(legs.map((leg, i) => {
+      const original = rs.status === 'listo' ? rs.route?.legs[i] : undefined;
+      return {
+        km: leg.km!, minutes: leg.minutes!,
+        distanceM: rs.overrides[i]?.km === undefined ? original?.distanceM : undefined,
+        durationS: rs.overrides[i]?.minutes === undefined ? original?.durationS : undefined,
+      };
+    }), params) : buildCostItems(km, minutes, params);
+    const modal = modalidad ? calcularModalidad({
+      ...entrada, modalidad, items: crudas, estados: this.estadosDeRuta(crudas, kind),
+    }) : undefined;
+    const items = modal?.items ?? crudas;
+    const measures = modal?.measures ?? computeMeasures({ ...entrada, items });
     const single = (values: RouteSource[]): MixedSource => (new Set(values).size === 1 ? values[0]! : 'mixto');
     const kmSource = single(legs.map((l) => l.kmSource));
     const minutesSource = single(legs.map((l) => l.minutesSource));
     const source = single([...legs.map((l) => l.kmSource), ...legs.map((l) => l.minutesSource)]);
-    return { kind, legs, km, minutes, kmSource, minutesSource, source, items, measures };
+    return { kind, legs, km, minutes, kmSource, minutesSource, source, items, measures, ...(modal ? { modal } : {}) };
+  }
+
+  private estadosDeRuta(items: CostItem[], kind: RouteKind): EstadosPartidas {
+    const { params, origins } = this.state;
+    const estados = { ...this.state.estadosPartidas };
+    if (kind === 'evitarPeajes') {
+      delete estados.peajes;
+      if (this.state.tollsComparison === 0) estados.peajes = 'cero_declarado';
+    }
+    for (const item of items) {
+      const id = item.id as ItemId;
+      if (estados[id] || item.amount !== 0) continue;
+      const campos = CAMPOS_PARTIDA[id];
+      if (id === 'ayudantes' && params.helpers === 0 && !this.state.declaredZeros.includes('helpers')) continue;
+      // Un cero derivado de un recorrido de cero km/minutos es conocido; los ceros iniciales no lo son.
+      if (campos.every((k) => (params[k] ?? 0) > 0)) estados[id] = 'incluido';
+      else if (campos.some((k) => params[k] === 0 && origins[k]?.tipo === 'usuario')) estados[id] = 'cero_declarado';
+      else if (campos.some((k) => params[k] === 0 && origins[k]?.tipo === 'vehiculo')) estados[id] = 'incluido';
+    }
+    return estados;
   }
 
   comparisonResult(): Comparison | null {

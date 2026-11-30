@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatInputNumber, invalidAmountText, parseAmount } from '../format';
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
   placeholder?: string;
   /** Muestra «declarado por ti» cuando el valor difiere del original. */
   tag?: string;
+  detalleOrigen?: { etiqueta: string; texto: string; excluir?: () => void } | null;
   compact?: boolean;
   /** Decimales a MOSTRAR (el valor interno no se redondea). */
   decimals?: number;
@@ -29,8 +30,10 @@ const toText = (value: number | null, decimals: number) =>
   value !== null && Math.abs(value) >= Number.MAX_SAFE_INTEGER ? String(value) : formatInputNumber(value, decimals);
 
 /** Campo numérico que acepta «1.050», «12,5» o vacío (= no lo sé). */
-export function NumberField({ label, value, onChange, suffix, hint, placeholder, tag, compact, decimals = 2, error, onInvalidText, invalidText }: Props) {
+export function NumberField({ label, value, onChange, suffix, hint, placeholder, tag, detalleOrigen, compact, decimals = 2, error, onInvalidText, invalidText }: Props) {
   const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [localText, setText] = useState(invalidText ?? toText(value, decimals));
   // A-73: un texto inválido registrado fuera (borrador recuperado) se muestra desde el PRIMER render, sin
   // parpadeo, mientras lo escrito en el campo no sea a su vez un texto inválido.
@@ -57,7 +60,7 @@ export function NumberField({ label, value, onChange, suffix, hint, placeholder,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invalidText]);
-  return (
+  const field = (
     <label className={compact ? 'field field-compact' : 'field'} htmlFor={id}>
       <span id={`${id}-etiqueta`} className={compact ? 'visually-hidden' : 'field-label'}>
         {label}
@@ -66,6 +69,7 @@ export function NumberField({ label, value, onChange, suffix, hint, placeholder,
       <span className="field-input">
         <input
           id={id}
+          ref={input}
           aria-labelledby={labelledBy}
           aria-describedby={describedBy}
           aria-invalid={shownError ? true : undefined}
@@ -112,4 +116,18 @@ export function NumberField({ label, value, onChange, suffix, hint, placeholder,
       ) : null}
     </label>
   );
+  if (detalleOrigen === undefined) return field;
+  if (detalleOrigen === null) return <div className="modal-campo">{field}</div>;
+  return <div className="modal-campo">{field}
+    <button type="button" className="modal-chip" aria-label={`${label}. ${detalleOrigen.etiqueta}. Ver procedencia`}
+      onClick={() => dialog.current?.showModal()}>{detalleOrigen.etiqueta}</button>
+    <dialog ref={dialog} aria-labelledby={`${id}-origen`} className="modal-origen">
+      <h3 id={`${id}-origen`}>{label} · {detalleOrigen.etiqueta}</h3>
+      <p>{detalleOrigen.texto}</p>
+      <p>Valor único, sin rango ni calibración.</p>
+      <button type="button" className="btn2" onClick={() => { dialog.current?.close(); input.current?.focus(); }}>Editar</button>
+      {detalleOrigen.excluir ? <button type="button" className="btn2" onClick={() => { dialog.current?.close(); detalleOrigen.excluir?.(); }}>No incluir en esta cotización</button> : null}
+      <button type="button" className="link-btn" onClick={() => dialog.current?.close()}>Cerrar</button>
+    </dialog>
+  </div>;
 }

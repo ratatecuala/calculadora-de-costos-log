@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { CARGO_HANDLING, MAX_CARGO_ITEMS } from '../shared/cargo';
 import { HELPER_SEGMENTS, MAX_EQUIPMENT, MAX_HELPERS } from '../shared/resources';
+import { composicionValida, estadosValidos } from './modalidadDraft';
 import { MAX_MANUAL_LEG_KM, MAX_MANUAL_LEG_MINUTES, origenesValidos, ZERO_DEFAULT_COSTS, type DraftData } from './session';
 import type { KeyValueStore } from './vehicleRepository';
 
@@ -82,6 +83,9 @@ const manualRouteSchema = z
 
 /** Forma mínima de un borrador (puede estar incompleto: los editores validan al emitir). */
 const draftDataSchema = z.object({
+  modalidad: z.enum(['simplificada', 'detallada']).optional().catch(undefined),
+  estadosPartidas: z.unknown().optional().transform((v) => v === undefined ? undefined : estadosValidos(v)),
+  composicion: z.unknown().optional().transform((v) => v === undefined ? undefined : composicionValida(v)),
   inputs: z.object({
     origin: z.string(),
     destination: z.string(),
