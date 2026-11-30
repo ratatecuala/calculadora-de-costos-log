@@ -601,3 +601,11 @@ Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-c
 | A-93 | Actualizar **exclusivamente** el Worker privado `medicion-privada` en Cloudflare con `b84cfe4` | Plan gratuito y costo $0; misma URL, usuario y contraseña; preservar los registros del dispositivo; observabilidad desactivada; verificar acceso protegido, sin conexión, persistencia y respaldos; conservar la vuelta a la versión anterior. **No** modificar Supabase, la calculadora comercial ni `main`. Detenerse ante cualquier riesgo de cobro o pérdida de información. Documentar y entregar resultados |
 
 **A-93, ejecución (29-11-2026, 21:24 hora de Chile):** Worker actualizado con el secreto conservado, observabilidad apagada y costo $0. La versión anterior queda disponible para volver atrás. Resultados en docs/34 §4.3 (rama de #57).
+
+## Autorización TEMPORAL del 30-11-2026 (hora de Chile): Worker de medición sin contraseña (A-94)
+
+Registrada literalmente en [#43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7265515864). **APROBADA, temporal.** Reemplaza la indicación de las 21:40 de mantener la contraseña en todas las rutas.
+
+| ID | Decisión | Alcance |
+|---|---|---|
+| A-94 | Desactivar **temporalmente** la autenticación del Worker `medicion-privada` | Misma URL; no eliminar registros; conservar el código de autenticación para reactivarlo; costo $0; permitir la actualización automática del service worker; no modificar Supabase ni la calculadora comercial; documentar en GitHub; verificar el acceso directo sin usuario ni contraseña. Se implementa con la variable `MEDICION_ACCESO_ABIERTO="1"`; al borrarla vuelve la contraseña |
