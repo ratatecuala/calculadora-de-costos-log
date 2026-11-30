@@ -62,3 +62,32 @@ jobs:
           Write-Host ("Entradas: " + ($a.Keys -join ',') + "; A=" + $a['classes.dex'] + "; B=" + $b['classes.dex'] + "; C=" + $c['classes.dex'])
           if ($a.Count -ne 1 -or $a['classes.dex'] -ne $b['classes.dex'] -or $a['classes.dex'] -eq $c['classes.dex']) { throw 'Falla la comparación del contenido ZIP.' }
           Write-Host 'Huellas y discriminación de contenido verificadas en ZIP ficticios.'
+      - name: Puertas de autorización con inventarios ficticios
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $tokens=$null; $errors=$null
+          $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/android-a1/preparar-torre.ps1').Path,[ref]$tokens,[ref]$errors)
+          foreach ($name in 'Assert-Torre','Assert-Autorizacion','Assert-Espacio') {
+              $fn=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
+              . ([scriptblock]::Create($fn.Extent.Text))
+          }
+          function Debe-Rechazar([scriptblock]$Caso) {
+              try { & $Caso } catch { return }
+              throw 'Se aceptó un inventario o permiso inválido.'
+          }
+          $cpu='AMD Ryzen 5 5500 6-Core Processor'
+          $gpu='NVIDIA GeForce RTX 3070'
+          $sha='a'*40
+          Assert-Torre 'TORRE-FICTICIA' 'TORRE-FICTICIA' @($cpu) @($gpu) 16
+          Assert-Autorizacion 'TORRE-FICTICIA' 'TORRE-FICTICIA' $sha $sha
+          Assert-Espacio 70GB 70GB 'prueba'
+          Debe-Rechazar { Assert-Torre 'NOTEBOOKTOMAS' 'NOTEBOOKTOMAS' @($cpu) @($gpu) 16 }
+          Debe-Rechazar { Assert-Torre 'TORRE' 'OTRO' @($cpu) @($gpu) 16 }
+          Debe-Rechazar { Assert-Torre 'TORRE' 'TORRE' @('CPU ajena') @($gpu) 16 }
+          Debe-Rechazar { Assert-Torre 'TORRE' 'TORRE' @($cpu) @('GPU ajena') 16 }
+          Debe-Rechazar { Assert-Torre 'TORRE' 'TORRE' @($cpu) @($gpu) 0 }
+          Debe-Rechazar { Assert-Autorizacion 'TORRE' '' $sha $sha }
+          Debe-Rechazar { Assert-Autorizacion 'TORRE' 'TORRE' $sha 'a123' }
+          Debe-Rechazar { Assert-Espacio (70GB-1) 70GB 'prueba' }
+          Write-Host 'Hardware, RAM, nombre, SHA y umbral de disco comprobados con datos ficticios.'
