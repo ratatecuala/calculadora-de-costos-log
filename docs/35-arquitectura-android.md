@@ -413,6 +413,21 @@ Codex revisó este documento en `252354b` ([comentario en #66](https://github.co
 - Acordar la versión mínima de Android y de WebView y validar en el entorno real lo que usa el núcleo (por ejemplo, `BigInt`).
 - El APK firmado de A2 sigue siendo un **candidato privado**: compartirlo requiere prueba en dispositivo, revisión de privacidad y autorización del canal de distribución.
 
+### 19.5 Matriz de aceptación de Codex
+
+Codex verificó §19 en `3e86b7c` y entregó la [matriz de aceptación para la auditoría de A0](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7266672194). Cada etapa debe aportar la evidencia de su bloque:
+
+| Bloque | Evidencia (resumen) |
+|---|---|
+| ECO-1 a ECO-6 | Motor de #65 `3dfd932` empaquetado en el APK; comparador externo de #61; 23 escenarios, 184/184 cifras y 115/115 estados; H1–H3 sin escrituras ni cálculos al reabrir; v4 con cobertura privada y lista blanca pública |
+| Conservación | Chrome/PWA → APK por exportación e importación; WebView → SQLite con transacción y reversión; seis colecciones de #57, respaldos v1/v2, sellos e históricos intactos; reimportación idempotente; diferidos conservados |
+| PER-1, GPS-1/2, CAM-1 | Denegación, revocación, ubicación aproximada, pantalla bloqueada, cambio de app y caída del proceso; cero captura fuera del viaje; lectura manual siempre disponible; fotos opcionales sin EXIF |
+| OFF-1, INT-1/2/3, UX-1 | Inicio sin red, doble guardado, reinicio, archivo inválido, falta de espacio, cambio de cuenta y actualización; lote completo o estado previo |
+| Seguridad | Ocho grupos de OWASP MASVS; Keystore y cifrado explícito para datos sensibles; exclusiones de respaldo probadas en otro equipo; RLS/RPC con A/B, anónimo y enlaces vigentes o revocados |
+| Aptitud | Compilación *debug* reproducible; candidato firmado con hash y certificado comprobados, prueba física y restauración; autorización del canal antes de compartir |
+
+Pendientes de A0 según Codex: decisiones D-AND, versiones mínimas de Android y WebView, puente comercial de anónimos y custodia de diferidos.
+
 ## 18. Fuentes técnicas consultadas (29-11-2026, hora de Chile)
 
 - Capacitor: [actualización a 8.0](https://capacitorjs.com/docs/updating/plugins/8-0), [SDK de destino en Android](https://capacitorjs.com/docs/android/setting-target-sdk), [política de soporte](https://capacitorjs.com/docs/next/main/reference/support-policy).
