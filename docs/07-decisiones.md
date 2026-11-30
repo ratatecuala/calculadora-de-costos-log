@@ -695,3 +695,23 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-99 | **APROBADA.** Zod 4.6.7, vite 6.4.6, vitest 4.1.12, @vitejs/plugin-react 4.7.0 y vite-node 3.2.4 en la rama A1; excepción de congelación para las dos líneas de `z.record` de `src/medicion/repositorio.ts` (#57) y ajustes de Zod 4 en `src/shared/cargo.ts` y `src/shared/resources.ts` | Solo en la rama A1. Sin tocar las ramas de #57, #65 ni #34, fórmulas ni sellos; sin merge, despliegues ni gastos | [PR #67](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67) `1a4ea72`; `npm audit` 0 |
+
+## Autorización del 30-11-2026 (hora de Chile): planificación técnica de Modo Ruta (A-100)
+
+03:56 hora de Chile, en el proyecto ([registro literal en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7271205269)):
+
+> Autorizo iniciar la planificación técnica de Modo Ruta, utilizando los archivos definitivos de Claude Design.
+>
+> * Contrasta el diseño con las funcionalidades actuales y las decisiones aprobadas en GitHub.
+> * Identifica qué podemos reutilizar y qué debemos desarrollar.
+> * Define las etapas de implementación, dependencias y criterios de aceptación.
+> * Integra en la planificación GPS, OCR, catálogo vehicular, combustible, TAG, funcionamiento offline y cotizaciones.
+> * Separa las decisiones pendientes de las funcionalidades aprobadas.
+> * Documenta el plan en una rama independiente para auditoría de GPT.
+>
+> Mantener React, TypeScript y Capacitor.
+> Exclusivamente planificación documental. No modificar código funcional, intervenir A1, instalar herramientas, desplegar ni generar gastos.
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-100 | **APROBADA.** Planificación técnica de Modo Ruta con los archivos definitivos de Claude Design, con React, TypeScript y Capacitor | Solo documentación, en rama independiente. **No autoriza** código funcional, intervenir A1, instalar herramientas, desplegar ni gastos. Las decisiones D-MR-1 a D-MR-14 siguen pendientes | [37 · Plan de Modo Ruta](37-plan-modo-ruta.md), rama `claude/modo-ruta-plan` |
