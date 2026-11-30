@@ -1,0 +1,49 @@
+name: A1 · Ensayo privado de compilación
+on:
+  push:
+    branches: ['codex/a1-ensayo-privado-1a4ea72']
+    paths:
+      - '.github/workflows/a1-ensayo-privado.yml'
+      - 'scripts/auditoria-apk-a1/**'
+permissions:
+  contents: read
+concurrency:
+  group: a1-ensayo-privado-1a4ea72
+  cancel-in-progress: false
+jobs:
+  verificar:
+    if: github.repository == 'ratatecuala/calculadora-de-costos-log' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CANDIDATO: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: protocolo
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1a4ea72deb2a621ad0f6069bdbf91c503818b55f
+          fetch-depth: 0
+          path: producto
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.5'
+      - name: Verificar entradas, aislar, compilar e inspeccionar
+        shell: bash
+        run: bash protocolo/scripts/auditoria-apk-a1/ejecutar.sh
+      - name: Descartar APK, clave y cachés
+        if: always()
+        shell: bash
+        run: |
+          if id a1build >/dev/null 2>&1; then sudo pkill -KILL -u a1build 2>/dev/null || true; fi
+          if sudo ip netns list | grep -q '^a1\b'; then
+            sudo ip netns pids a1 | xargs -r sudo kill -KILL 2>/dev/null || true
+            sudo ip netns del a1
+          fi
+          sudo rm -rf -- /var/tmp/ensayo-a1
+          rm -f -- "$RUNNER_TEMP/public.der" "$RUNNER_TEMP/preparar.log" "$RUNNER_TEMP/compilar.log" "$RUNNER_TEMP/maven.log"
+          test ! -e /var/tmp/ensayo-a1
+          echo 'Directorio efímero eliminado.'
