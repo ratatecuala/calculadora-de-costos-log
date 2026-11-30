@@ -148,6 +148,7 @@ for ($i=1; $i -le 2; $i++) {
         [xml]$xml = $manifest -join [Environment]::NewLine
         $ns = 'http://schemas.android.com/apk/res/android'
         $permissions = @($xml.DocumentElement.SelectNodes("*[starts-with(local-name(),'uses-permission')]") | ForEach-Object { $_.GetAttribute('name',$ns) })
+        if ($xml.manifest.'uses-sdk'.GetAttribute('minSdkVersion',$ns) -ne '33' -or $xml.manifest.'uses-sdk'.GetAttribute('targetSdkVersion',$ns) -ne '36') { throw 'SDK mínimo u objetivo distinto del acta.' }
         if ($permissions -match '^android\.permission\.(INTERNET|ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION)$') { throw 'Permiso efectivo incompatible con A1.' }
         if ($xml.DocumentElement.GetAttribute('package') -ne 'app.medicion.privada' -or $xml.manifest.application.GetAttribute('allowBackup',$ns) -ne 'false') { throw 'Identidad o respaldo Android incorrectos.' }
         $signerHash = @($cert | ForEach-Object { if ($_ -match '^Signer #1 certificate SHA-256 digest:\s*([a-fA-F0-9]{64})$') { $Matches[1].ToLowerInvariant() } })
@@ -157,5 +158,32 @@ for ($i=1; $i -le 2; $i++) {
 }
 $records | ConvertTo-Json -Depth 4 | Set-Content "$run\compilaciones.json" -Encoding UTF8
 if ($records[0].certificado -ne $records[1].certificado) { throw 'Certificados diferentes. Conservar ambas salidas.' }
-if ($records[0].sha256 -ne $records[1].sha256) { throw "Los binarios difieren. Conservar ambas copias y comparar entradas ZIP/firma antes de aceptación: $run" }
-Write-Host "Dos compilaciones coincidentes. Evidencia privada en $run. Usar la primera APK en los seis perfiles."
+function Payload([string]$ArchivePath) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($ArchivePath)
+    $entries = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    try {
+        foreach ($entry in $archive.Entries) {
+            if (!$entry.Name -or $entry.FullName -cmatch '^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))$') { continue }
+            $stream = $entry.Open()
+            $hash = [Security.Cryptography.SHA256]::Create()
+            try { $entries.Add($entry.FullName, [BitConverter]::ToString($hash.ComputeHash($stream))) }
+            finally { $hash.Dispose(); $stream.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+    return ,$entries
+}
+$left = Payload $records[0].apk
+$right = Payload $records[1].apk
+$diff = @(
+    foreach ($key in $left.Keys) {
+        if (!$right.ContainsKey($key) -or $left[$key] -ne $right[$key]) { $key }
+    }
+    foreach ($key in $right.Keys) { if (!$left.ContainsKey($key)) { $key } }
+)
+$diff | Set-Content "$run\entradas-distintas.txt" -Encoding UTF8
+if ($diff.Count) { throw "Contenido distinto entre compilaciones. Revisar $run." }
+if ($records[0].sha256 -ne $records[1].sha256) {
+    Write-Warning "Contenido de entradas coincidente; queda explicar la diferencia binaria de empaquetado o firma. Evidencia en $run."
+} else { Write-Host "Dos compilaciones idénticas. Evidencia en $run." }
+Write-Host "Usar exclusivamente la primera APK y su SHA-256 para los seis perfiles."
