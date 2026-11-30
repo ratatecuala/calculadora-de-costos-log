@@ -19,12 +19,24 @@ export const CARPETA_EXPORTACION = 'Medición';
 export async function guardarArchivoNativo(nombre: string, contenido: string): Promise<string> {
   const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
   const ruta = `${CARPETA_EXPORTACION}/${nombre}`;
-  const escrito = await Filesystem.writeFile({ path: ruta, data: contenido, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+  // Android 13+ con almacenamiento acotado: la app puede crear archivos propios en Documentos sin permisos.
+  // Si el sistema o el fabricante lo impiden, se usa un archivo temporal de la app y se ofrece Compartir,
+  // para no perder la copia ni pedir permisos de almacenamiento (A1-04/A1-05).
+  let uri: string;
+  let destino: string;
+  try {
+    uri = (await Filesystem.writeFile({ path: ruta, data: contenido, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true })).uri;
+    destino = `Documentos/${ruta}`;
+  } catch {
+    uri = (await Filesystem.writeFile({ path: nombre, data: contenido, directory: Directory.Cache, encoding: Encoding.UTF8 })).uri;
+    destino = '';
+  }
   try {
     const { Share } = await import('@capacitor/share');
-    await Share.share({ title: nombre, files: [escrito.uri], dialogTitle: 'Enviar o guardar la copia' });
+    await Share.share({ title: nombre, files: [uri], dialogTitle: 'Enviar o guardar la copia' });
   } catch {
-    /* Cancelar la hoja de compartir no es un error: el archivo ya quedó en Documentos. */
+    /* Cancelar la hoja de compartir no es un error cuando el archivo ya quedó en Documentos. */
+    if (!destino) throw Error('No se pudo guardar ni compartir la copia');
   }
-  return `Documentos/${ruta}`;
+  return destino;
 }

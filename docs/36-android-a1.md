@@ -12,7 +12,7 @@
 |---|---|---|
 | Capacitor 8 | `capacitor.config.ts`, `package.json` | Versiones exactas: core, android y cli 8.6.2; filesystem 8.1.5; share 8.0.3. `appId` `app.medicion.privada`, contenido desde `dist-medicion`. |
 | Proyecto Android | `android/` | minSdk **33** (Android 13), target y compile 36. **Sin permiso INTERNET**. `allowBackup=false` y reglas que excluyen todo de la copia en la nube y de la transferencia entre equipos. |
-| Exportar copias | `src/medicion/plataforma.ts`, `ui.tsx` | En el teléfono, la copia JSON se guarda en `Documentos/Medición/` y se abre el menú Compartir. Aviso en pantalla, nunca `alert()`. |
+| Exportar copias | `src/medicion/plataforma.ts`, `ui.tsx` | En el teléfono, la copia JSON se guarda en `Documentos/Medición/` y se abre el menú Compartir; si el sistema no deja escribir en Documentos, se usa un archivo temporal de la app y Compartir, sin pedir permisos. Aviso en pantalla, nunca `alert()`. |
 | Botón Atrás | `src/medicion/atras.ts`, `App.tsx`, `pantallas/Alta.tsx` | Atrás retrocede un paso del alta, cierra restaurar, vuelve a Inicio; en Inicio pide pulsar otra vez para salir. |
 | Service worker | `src/medicion/main.tsx` | No se registra dentro de la app nativa. |
 | Ensayo A-89 | `src/ensayo-android/a89.ts`, `medicion/ensayo-a89.*`, `vite.medicion.config.ts` | Página de ensayo, solo con `VITE_ENSAYO_A89=1`, que ejecuta el motor A-89 congelado (#65) **dentro del WebView** y cuenta cálculos y escrituras. |
@@ -34,21 +34,23 @@ No se compran teléfonos (presupuesto $0). Un equipo con Android 12 o anterior *
 
 ## 3. Criterios de aceptación A1-01 a A1-07
 
-Criterios de Codex ([comentario](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7267067860)), resumidos y ajustados a la matriz anterior:
+IDs y exigencias del **acta vigente de Codex** ([#66, comentario 7267220023](https://github.com/ratatecuala/calculadora-de-costos-log/pull/66#issuecomment-7267220023)), que sustituye al acta base. Esta tabla **no resume ni rebaja** el acta: cada criterio exige toda la evidencia allí descrita, y **ninguna prueba es opcional** para la aceptación. La misma APK (mismo SHA-256) se usa en los seis perfiles E33, E34, E35, E36, L33 y S24.
 
-| Criterio | Cómo se comprueba | Resultado hasta hoy |
+| Criterio (acta) | Herramienta disponible en esta rama | Resultado hasta hoy |
 |---|---|---|
-| **A1-01** APK trazable | `npm run android:apk` deja `salida-android/medicion-a1-debug.apk` y un JSON con SHA-256, commit, árbol limpio o sucio y huellas del bundle. | Script listo. Sin compilar (§0). |
-| **A1-02** Motor A-89 en el WebView | Con la app abierta: `npm run android:conectar` y luego `aceptar.py` con `adaptador-webview.mjs`. Debe dar 23 escenarios, 184/184 cifras, 115/115 estados, H1–H3 y los 4 pasos de GM-7. Los resultados esperados viven **en el computador**, no en la APK. | ✔ Mismo bundle en Chromium por CDP: salida 0. ✔ Adaptador del computador: salida 0. Pendiente en emuladores y S24 FE. |
-| **A1-03** Medición sin conexión | Modo avión: alta guiada, cargar combustible ficticio, historial. Cerrar y abrir la app: los datos siguen ahí. | Pendiente en dispositivo. |
-| **A1-04** Copia y restauración | Exportar la copia (Documentos/Medición + Compartir), borrar los datos de la app, restaurar: mismos registros. | Pendiente en dispositivo. |
-| **A1-05** Privacidad del paquete | Sin permiso INTERNET, sin respaldo en la nube ni transferencia D2D, sin cuentas ni claves. Se revisa en el manifiesto final (Android Studio, «Analyze APK»). | ✔ Configurado en el manifiesto fuente. Pendiente revisar la APK compilada. |
-| **A1-06** Navegación Android | Atrás retrocede pasos, cierra pantallas y pide confirmación antes de salir. Girar la pantalla no pierde datos. | Implementado. Pendiente en dispositivo. |
-| **A1-07** Sin regresiones y bases intactas | `npm run android:bases`; `npm test`; e2e de medición. | ✔ Bases: 30 archivos de #65 y 37 de #57, **0 diferencias**. ✔ Vitest 1009/1009. ✔ tsc. ✔ alta-a92 5/5. e2e: 145 OK y 2 hallazgos (§4). |
+| **A1-01** Dos compilaciones locales limpias, identificación y hashes; diferencias de empaquetado/firma explicadas; contenido ejecutable igual | `npm run android:apk` (APK + JSON con SHA-256, commit, árbol limpio/sucio y huellas del bundle) | Sin compilar (§0) |
+| **A1-02** Compatibilidad: matriz de seis perfiles por separado; arranque, recorrido manual, respaldo, motor y reapertura; WebView, ABI, BigInt y Object.hasOwn; en L33, interrupción y poco espacio | `A1_EVIDENCIA` registra entorno de la WebView (§5.5) | Pendiente en Android |
+| **A1-03** Sin conexión: primera apertura en frío sin red, alta de cuatro pasos, ida y vuelta, recarga parcial e historial persistentes, sin duplicados al interrumpir o reintentar | App de medición sin permiso INTERNET | Pendiente en Android |
+| **A1-04** Respaldos v1/v2 ficticios restaurados en instalación limpia; actualización y reimportación idempotentes; seis colecciones y sellos intactos; entradas inválidas o disco lleno sin escritura parcial | Exportación nativa (Documentos/Medición o, si falla, archivo temporal) + Compartir | Pendiente en Android. En navegador, Codex verificó restauración idempotente y rechazo atómico |
+| **A1-05** Revisión de APK y manifiesto **combinado**; copia en nube y D2D en el rango soportado; cero credenciales, ubicación, tráfico externo del flujo o cruce de almacenes; permisos efectivos iguales a los declarados | Manifiesto fuente sin INTERNET, `allowBackup=false`, reglas de extracción | Configurado en la fuente. Pendiente el binario |
+| **A1-06** Paridad económica: en **cada** perfil, 23 escenarios, 184/184 cifras, 115/115 estados, 4 observaciones GM-7, ambos redondeos ($30.777 y $30.778), cero diferencias; esperados fuera de la APK; motor #65 en `3dfd932` | `npm run android:conectar` + `aceptar.py` con `adaptador-webview.mjs` | ✔ Bundle real en Chromium por CDP, salida 0 (no es evidencia Android). Pendiente en los seis perfiles |
+| **A1-07** Históricos H1–H3 sin escrituras ni cálculo al reabrir, integridad y proyección v4; regresión previa en host con orígenes y SHA de cada suite | Lecturas dentro de la WebView vía `A1_EVIDENCIA`; `npm run android:bases`; `npm test`; e2e | ✔ Bases 0 diferencias; Vitest 1009/1009; alta-a92 5/5; e2e 145 + 2 fallos `VERSION_MOTOR` (§4). La instrumentación H1–H3 usa almacén en memoria: **falta acreditar persistencia tras reapertura en Android** |
+
+Además, sobre el teléfono: el botón Atrás (retrocede pasos, cierra pantallas, confirma antes de salir) y girar la pantalla sin perder datos se revisan dentro de A1-02 y A1-03.
 
 ## 4. Hallazgo para Codex
 
-El e2e de medición da 2 fallos: «CLI de #55: motores idénticos (VERSION_MOTOR) — distintos». La causa es combinar #65 (motor cambiado) con la huella de contrato de #57 (`VERSION_MOTOR` motor-1.0.1 en `src/shared/campo/huella.js`). **No se modificó**: decidir cómo reconciliar la huella corresponde a la revisión de Codex, no a A1.
+El e2e de medición da 2 fallos: «CLI de #55: motores idénticos (VERSION_MOTOR) — distintos». La causa es combinar #65 (motor cambiado) con la huella de contrato de #57 (`VERSION_MOTOR` motor-1.0.1 en `src/shared/campo/huella.js`). **No se modificó.** Codex propuso (PR #67, 30-11) cambiar solo ese campo de metadatos de #57 a la identidad real del motor, verificándolo contra la CLI y conservando etiqueta y SHA de cada presupuesto histórico. Toca una base congelada: **requiere la decisión del propietario** antes de aplicarlo.
 
 ## 5. Instrucciones para el propietario (Windows 11)
 
@@ -78,8 +80,9 @@ Para una versión nueva de la rama: `git pull` y luego `npm ci` y `npm run andro
 2. Copiar `medicion-a1-debug.apk` a la carpeta **Download** del teléfono.
 3. En el teléfono, abrir **Mis archivos → Descargas** y tocar el archivo.
 4. Si pide permiso: «Ajustes» → permitir instalar desde **Mis archivos**.
-5. Si aparece **Bloqueador automático** (Auto Blocker): Ajustes → Seguridad y privacidad → Bloqueador automático → desactivar, instalar, y **volver a activarlo** después.
-6. Android puede mostrar un aviso de Play Protect por ser una app desconocida: elegir «Instalar de todas formas». Es esperable en una APK privada sin firma de tienda.
+5. **Antes de saltar cualquier aviso, comprueba que el archivo es el tuyo.** En PowerShell: `Get-FileHash salida-android\medicion-a1-debug.apk` y compara el resultado con el `sha256` del archivo JSON que dejó la compilación en la misma carpeta. Si no coinciden, no instales y avísanos.
+6. Si aparece **Bloqueador automático** (Auto Blocker) y el SHA-256 coincide: Ajustes → Seguridad y privacidad → Bloqueador automático → desactivar, instalar, y **volver a activarlo** enseguida.
+7. Play Protect puede advertir que es una app desconocida, porque es una APK de prueba firmada con un certificado de desarrollo y no viene de la tienda. Solo si el SHA-256 coincidió, elige «Más detalles → Instalar de todas formas». Si el aviso habla de **software dañino** (no solo «app desconocida»), no instales y avísanos.
 
 ### 5.4 Emuladores (Android 13, 14, 15 y 16, y uno de bajos recursos)
 1. En Android Studio: **More Actions → Virtual Device Manager → +**.

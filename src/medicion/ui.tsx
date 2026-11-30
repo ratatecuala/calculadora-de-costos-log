@@ -98,7 +98,7 @@ export function Confirmar(props: { texto: ReactNode; si: string; onSi: () => voi
 export function descargar(nombre: string, contenido: string, tipo: string): void {
   if (esNativo()) {
     void guardarArchivoNativo(nombre, contenido).then(
-      (ruta) => avisarExportacion(`Guardado en ${ruta}.`),
+      (ruta) => avisarExportacion(ruta ? `Guardado en ${ruta}.` : `${nombre} quedó listo para enviar o guardar.`),
       (err: unknown) => avisarExportacion(`No se pudo guardar ${nombre}: ${err instanceof Error ? err.message : 'error desconocido'}. Revisa el espacio libre e inténtalo de nuevo.`),
     );
     return;
