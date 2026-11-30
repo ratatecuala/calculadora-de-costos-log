@@ -14,6 +14,7 @@ import {
   PARAMETROS_ECONOMICOS,
   snapshotV2Schema,
   snapshotV3Schema,
+  snapshotV4Schema,
   UNIDADES_PARAMETRO,
   type Economia,
   type ParametroEconomico,
@@ -196,6 +197,36 @@ export function snapshotV3From(v1: JobInternalV1, economia: Economia): SnapshotV
   return parsed.data;
 }
 
+/** Emite únicamente partidas aplicables. Los datos excluidos permanecen en el borrador. */
+function snapshotModal(s: SessionState, computation: RouteComputation, keep: {km:boolean; minutes:boolean}, raw: JobInternalV1, fecha: string) {
+  const modal = computation.modal;
+  if (!modal || !s.modalidad) throw new SnapshotV3Error('Falta la modalidad de la cotización');
+  const e = economiaFrom(s, computation, keep, fecha);
+  const parametros: Partial<Economia['parametros']> = {...e.parametros};
+  const exclusiones = [];
+  const composicion = {fijos: [...(s.composicion?.fijos ?? [])], desgaste: [...(s.composicion?.desgaste ?? [])]};
+  for (const [partida, param, componentes] of [['gastosFijos','fixedPerHour','fijos'], ['desgaste','wearPerKm','desgaste']] as const) {
+    const estado = modal.cobertura[partida];
+    if (estado === 'excluido_usuario' || estado === 'excluido_modalidad') {
+      delete parametros[param];
+      composicion[componentes] = [];
+      exclusiones.push({partida, motivo: estado === 'excluido_usuario' ? 'usuario' : 'modalidad'});
+    }
+  }
+  const costo = modal.medidas.antes_meta_costo ?? modal.medidas.operativo;
+  const engineVersion = 'motor-a89-1.0';
+  const parsed = snapshotV4Schema.safeParse({
+    ...raw, schemaVersion: 4, engineVersion, formulaVersion: engineVersion,
+    vehicle: raw.vehicle ? {...raw.vehicle, wearPerKm: parametros.wearPerKm?.valor ?? null,
+      adjusted: raw.vehicle.adjusted.filter(k => k !== 'wearPerKm' || parametros.wearPerKm !== undefined)} : null,
+    costEstimate: costo.value, costType: costo.type, suggestedPrice: modal.medidas.sugerido.value,
+    economia: {...e, versiones: {...e.versiones, motor:engineVersion, formulas:engineVersion}, parametros,
+      modalidad:s.modalidad, estadoPartidas:modal.cobertura, exclusiones, composicion},
+  });
+  if (!parsed.success) throw new SnapshotV3Error('Registro de modalidad inválido: ' + parsed.error.issues[0]?.message);
+  return parsed.data;
+}
+
 export const ENGINE_VERSION = 'motor-1.0.1';
 
 export interface QuoteFormData {
@@ -272,6 +303,7 @@ export function buildJobRecord(
     },
   };
   const version = opts.version ?? 1;
+  if (s.modalidad && version !== 2) return { ...record, internal: snapshotModal(s, computation, keep, record.internal, fechaLocal() ?? meta.createdAt.slice(0, 10)) };
   if (version === 1) return record;
   if (version === 3) return { ...record, internal: snapshotV3From(record.internal, economiaFrom(s, computation, keep, fechaLocal() ?? meta.createdAt.slice(0, 10))) };
   return { ...record, internal: snapshotV2From(record.internal, s.cargo, s.resources) };

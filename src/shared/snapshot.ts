@@ -17,6 +17,7 @@
  * cotización emitida: v1, v2 y v3 se leen tal como se guardaron.
  */
 import { z } from 'zod';
+import { ESTADOS_PARTIDA, IDS_PARTIDA as idsModal } from './modalidad';
 import {
   MAX_SUMMARY_CHARS,
   capacityEstimateSchema,
@@ -215,6 +216,60 @@ export const snapshotV3Schema = z
   .refine((s) => utf8Bytes(JSON.stringify(s)) <= MAX_CLOUD_INTERNAL_JSON_BYTES, `El registro interno supera ${MAX_CLOUD_INTERNAL_JSON_BYTES} bytes`);
 
 export type SnapshotV3 = z.output<typeof snapshotV3Schema>;
+const estadosModal = z.enum(ESTADOS_PARTIDA);
+const coberturaModal = z.object(Object.fromEntries(idsModal.map(id => [id, estadosModal])) as Record<typeof idsModal[number], typeof estadosModal>).strict();
+const partidaExcluible = z.enum(['desgaste','gastosFijos']);
+const economicoV4 = economiaSchema.extend({
+  modalidad: z.enum(['simplificada','detallada']),
+  estadoPartidas: coberturaModal,
+  exclusiones: z.array(z.object({partida: partidaExcluible, motivo: z.enum(['usuario','modalidad'])}).strict()).max(2),
+  composicion: z.object({
+    fijos: z.array(z.enum(['seguro','soap','permiso','revisionTecnica','patente','depreciacion','sueldoConductor','mantenciones','otro'])).max(9),
+    desgaste: z.array(z.enum(['neumaticos','aceite','mantenciones','reparaciones','depreciacion','otro'])).max(6),
+  }).strict(),
+  parametros: z.object(parametrosShape).partial({ fixedPerHour: true, wearPerKm: true }).strict(),
+}).strict();
+
+export const snapshotV4Schema = z.object({
+  ...commonShape, schemaVersion: z.literal(4), formulaVersion: version,
+  missing: z.array(z.string().min(1).max(MAX_MISSING_CHARS)).max(MAX_MISSING_ITEMS),
+  vehicle: vehicleV2Schema.nullable(), economia: economicoV4,
+}).strict().superRefine((s, ctx) => {
+  const e = s.economia;
+  const fallo = (message: string) => ctx.addIssue({code: z.ZodIssueCode.custom, message});
+  if (utf8Bytes(JSON.stringify(s)) > MAX_CLOUD_INTERNAL_JSON_BYTES) fallo('Snapshot v4 demasiado grande');
+  if (e.versiones.motor !== s.engineVersion || e.versiones.formulas !== s.formulaVersion || e.margen.valor !== s.margin) fallo('Versiones o margen incoherentes');
+  if ((s.km === null || s.minutes === null) && e.partidas !== null) fallo('Partidas sin permiso de retención');
+  if (s.vehicle && (s.vehicle.kmPerL !== e.parametros.kmPerL.valor || s.vehicle.wearPerKm !== (e.parametros.wearPerKm?.valor ?? null))) fallo('Parámetros del vehículo incoherentes');
+  if (new Set(e.exclusiones.map(x => x.partida)).size !== e.exclusiones.length) fallo('Exclusión duplicada');
+  if ((e.modalidad === 'simplificada') !== (e.estadoPartidas.gastosFijos === 'excluido_modalidad')) fallo('Cobertura de fijos incompatible con la modalidad');
+  for (const [partida, parametro, componentes] of [['gastosFijos','fixedPerHour','fijos'], ['desgaste','wearPerKm','desgaste']] as const) {
+    const excluida = e.estadoPartidas[partida].startsWith('excluido_');
+    if (excluida === (e.parametros[parametro] !== undefined)) fallo('Parámetro excluido guardado o parámetro aplicable ausente');
+    if (excluida && e.composicion[componentes].length) fallo('Composición de partida excluida');
+  }
+  const categorias = {combustible:'desembolso',peajes:'desembolso',ayudantes:'desembolso',otros:'desembolso',desgaste:'desgaste',gastosFijos:'fijo',remuneracion:'remuneracion'};
+  for (const id of idsModal) {
+    const estado = e.estadoPartidas[id];
+    const exclusion = e.exclusiones.find(x => x.partida === id);
+    if ((estado === 'excluido_usuario') !== (exclusion?.motivo === 'usuario') ||
+        (estado === 'excluido_modalidad') !== (exclusion?.motivo === 'modalidad') ||
+        (estado === 'excluido_modalidad' && id !== 'gastosFijos')) fallo('Exclusión incoherente');
+    const filas = e.partidas?.filter(x => x.id === id);
+    if (estado.startsWith('excluido_')) {
+      if (filas?.length || s.missing.includes(id)) fallo('Partida excluida presente');
+    } else if (filas) {
+      const f = filas[0];
+      const falta = estado === 'desconocido' || estado === 'cero_inicial_sin_confirmar';
+      if (filas.length !== 1 || !f || f.categoria !== categorias[id] || falta !== (f.monto === null) ||
+          (['cero_declarado','cero_comprobado','no_aplicable'].includes(estado) && f.monto !== 0) ||
+          (f.monto !== null && f.monto < 0)) fallo('Monto de partida incoherente');
+    }
+  }
+  if (e.partidas?.some(p => !idsModal.some(id => id === p.id))) fallo('Partida desconocida');
+});
+
+export type SnapshotV4 = z.output<typeof snapshotV4Schema>;
 export type CargoSnapshot = z.output<typeof cargoSnapshotSchema>;
 
 /**
@@ -223,10 +278,11 @@ export type CargoSnapshot = z.output<typeof cargoSnapshotSchema>;
  */
 export type SnapshotView = Omit<SnapshotV2, 'schemaVersion' | 'formulaVersion'> & {
   formulaVersion: string | null;
+  modalidad: 'simplificada' | 'detallada' | null;
 };
 
 export type ReadSnapshotResult =
-  | { ok: true; sourceVersion: 1 | 2 | 3; view: SnapshotView }
+  | { ok: true; sourceVersion: 1 | 2 | 3 | 4; view: SnapshotView }
   | { ok: false; reason: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -270,6 +326,7 @@ export function readSnapshot(raw: unknown): ReadSnapshotResult {
       sourceVersion: 1,
       view: {
         formulaVersion: null,
+        modalidad: null,
         routeSource: v1.routeSource,
         km: v1.km,
         minutes: v1.minutes,
@@ -290,14 +347,20 @@ export function readSnapshot(raw: unknown): ReadSnapshotResult {
     const parsed = snapshotV2Schema.safeParse(raw);
     if (!parsed.success) return { ok: false, reason: `Snapshot v2 inválido: ${issues(parsed.error)}` };
     const { schemaVersion: _v, ...rest } = structuredClone(parsed.data);
-    return { ok: true, sourceVersion: 2, view: rest };
+    return { ok: true, sourceVersion: 2, view: { ...rest, modalidad: null } };
   }
   if (raw.schemaVersion === 3) {
     const parsed = snapshotV3Schema.safeParse(raw);
     if (!parsed.success) return { ok: false, reason: `Snapshot v3 inválido: ${issues(parsed.error)}` };
     const { schemaVersion: _v, economia: _e, ...rest } = structuredClone(parsed.data);
     // La v3 no tiene inventario ni recursos. La economía se lee aparte (`readEconomia`), solo para el dueño.
-    return { ok: true, sourceVersion: 3, view: { ...rest, cargo: null, resources: null } };
+    return { ok: true, sourceVersion: 3, view: { ...rest, modalidad: null, cargo: null, resources: null } };
+  }
+  if (raw.schemaVersion === 4) {
+    const p = snapshotV4Schema.safeParse(raw);
+    if (!p.success) return {ok: false, reason: `Snapshot v4 inválido: ${issues(p.error)}`};
+    const {schemaVersion: _v, economia, ...rest} = structuredClone(p.data);
+    return {ok: true, sourceVersion: 4, view: {...rest, modalidad: economia.modalidad, cargo: null, resources: null}};
   }
   return { ok: false, reason: `Versión de snapshot desconocida: ${String(raw.schemaVersion)}` };
 }
@@ -349,6 +412,10 @@ export function toCloudPayload(raw: unknown): CloudPayloadResult {
     const parsed = snapshotV1Schema.safeParse(raw);
     if (!parsed.success) return { ok: false, reason: `Snapshot v1 ilegible: ${issues(parsed.error)}` };
     return { ok: true, internal: structuredClone(raw), cargoItems: [] };
+  }
+  if (raw.schemaVersion === 4) {
+    const p = snapshotV4Schema.safeParse(raw);
+    return p.success ? {ok: true, internal: structuredClone(p.data), cargoItems: []} : {ok: false, reason: `Snapshot inválido: ${issues(p.error)}`};
   }
   if (raw.schemaVersion === 3) {
     // v3 (A-88): sin líneas de carga; va por `create_job_with_quote`. Se valida y se mide como una v2.

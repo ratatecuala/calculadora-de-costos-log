@@ -1,5 +1,7 @@
 # Calculadora y cotizador de fletes — nombre pendiente
 
+> **A-89 · rama experimental (29-11-2026, Chile).** Modalidades comerciales tras `VITE_FF_MODALIDADES_A89`, apagada por defecto. [Alcance y reproducción](docs/a89-experimental.md).
+
 > **Tercera ronda (26-11-2026):** [consolidación y auditoría GPT](docs/33-tercera-ronda-fase-0.md). #55/#56 CI verificadas; #57 integración y acceso privado pendientes; #12 objetivos iniciales aprobados con calendario flexible. No autoriza despliegue.
 
 > **Segunda ronda (26-11-2026):** [consolidación y revisión GPT](docs/30-segunda-ronda-fase-0.md). A-88 v3 en rama, CI verde verificada; #55/#56 requieren correcciones y pruebas; TAG #21 investigado sin integración. D-1–D-7 y siguiente implementación pendientes de autorización.
