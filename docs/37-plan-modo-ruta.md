@@ -24,7 +24,7 @@
 
 1. **El diseño se puede construir con lo que ya tenemos.** Se reutilizan el motor de costos, el motor A-89 de #65, la lógica de la herramienta de medición (#57), el contrato de procedencia, los respaldos, la recodificación de fotos, el cotizador con PDF y WhatsApp y el armazón Android de A1. Lo nuevo es la capa visual Modo Ruta, el ciclo del viaje, el GPS nativo, la lectura de fotos y la integración de los datos asistidos.
 2. **Los componentes del diseño se traducen a React.** Están nombrados para Jetpack Compose, pero A-100 mantiene React, TypeScript y Capacitor. Cada componente pasa a un componente React con estilos propios basados en los tokens del diseño, **sin** agregar una librería de interfaz (§4).
-3. **Hay diez etapas, MR0 a MR9, que encajan en las etapas A2 a A8 de [35](35-arquitectura-android.md).** Cada una tiene su puerta de aprobación (§6). La primera, MR0, es solo de decisiones y contratos.
+3. **Hay diez etapas, MR0 a MR9, que encajan en las etapas A2 a A8 de [35](35-arquitectura-android.md).** Cada una tiene su puerta de aprobación (§6). La primera, MR0, es solo de decisiones y contratos. MR1 a MR7 forman un **candidato funcional privado** con datos manuales; el **MVP comercial** necesita además datos asistidos y cinco puertas de validación, seguridad, piloto y distribución (§6.0).
 4. **Hay 14 decisiones pendientes tuyas (D-MR-1 a D-MR-14, §8).** Varias contradicen algo aprobado y deben resolverse antes de programar:
    - el tema oscuro frente a la dirección visual v4;
    - el permiso de ubicación «todo el tiempo» frente a la regla de no pedirlo (§20.4 de 35);
@@ -335,7 +335,17 @@ Cada etapa necesita **autorización propia** y entrega con datos ficticios hasta
 
 **Orden recomendado:** MR0 → MR1 → MR2 → MR3 → MR4 → MR5 → MR7 → MR6 → MR8 → MR9. MR6 y MR8 pueden avanzar en paralelo en cuanto lleguen sus fuentes. La cotización de MR7 puede adelantarse después de MR1 si se prioriza; su comparador y simulación esperan a MR5.
 
-**Candidato funcional manual = MR1 a MR7.** Es una app útil con datos manuales, **no** un lanzamiento comercial. Para lanzar faltan puertas separadas:
+### 6.0 Candidato funcional privado frente a MVP comercial
+
+| | Candidato funcional privado | MVP comercial |
+|---|---|---|
+| Etapas | MR1 a MR7 | MR1 a MR8 (o una versión reducida de MR8) más las puertas G-1 a G-5 |
+| Datos | Manuales o declarados, con procedencia; datos ficticios hasta A3 y luego solo los tuyos | Asistidos con fuentes aprobadas (combustible, TAG y ruta) |
+| Quién lo usa | Tú, en tus teléfonos y emuladores | Transportistas de un piloto y luego el público |
+| Distribución | APK privada, sin compartir | Canal autorizado (A8) |
+| Qué demuestra | Que el diseño funciona en Android con el motor real | Que el producto es útil, preciso, seguro y distribuible |
+
+El candidato funcional privado **no** es un lanzamiento. Para el MVP comercial faltan puertas separadas, cada una con tu autorización:
 - **G-1 Automatización mínima:** alcance aprobado de combustible, TAG y rutas (MR8 o una versión reducida).
 - **G-2 Validación económica real:** criterios de #12 con mediciones reales; las simulaciones no la sustituyen.
 - **G-3 Seguridad y privacidad:** MASVS, aviso de privacidad (#17), eliminación de datos y restauración probada.
@@ -452,7 +462,7 @@ Incorporados de la [auditoría de GPT](https://github.com/ratatecuala/calculador
 - **§5.7:** enviar y consultar datos externos necesita conexión.
 - **§5.8:** cálculo exacto del ejemplo de margen; presets 10/15/20 % hasta decidir; contratos, numeración segregada y preservación de documentos en MR7.
 - **§6:**
-  - candidato funcional manual (MR1–MR7) separado del lanzamiento;
+  - candidato funcional privado (MR1–MR7) separado del MVP comercial (§6.0);
   - puertas G-1 a G-5;
   - MR9 no autoriza nube real;
   - MR6 y MR8 revisan primero las fuentes ya investigadas.
