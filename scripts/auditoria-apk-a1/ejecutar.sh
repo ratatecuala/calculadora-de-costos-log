@@ -2,6 +2,11 @@
 set -Eeuo pipefail
 umask 077
 audit=$(cd "$(dirname "$0")" && pwd)
+# Detectar fallos de sintaxis antes de preparar el entorno o generar la clave.
+bash -n "$0"
+PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache-a1" python3 -m py_compile "$audit"/*.py
+rm -rf -- "$RUNNER_TEMP/pycache-a1"
+
 src="$GITHUB_WORKSPACE/producto"
 base=/var/tmp/ensayo-a1
 sudo install -d -m 755 "$base" "$base/tools" "$base/repo" "$base/dist"
@@ -127,6 +132,18 @@ if ! "${offline[@]}" "${common[@]}" bash -c 'cd "$1"; npm run android:apk' _ "$p
   python3 "$audit/diagnostico.py" "$RUNNER_TEMP/compilar.log" "$src"
   exit 1
 fi
+# Registrar de forma independiente el resultado del empaquetado antes del inspector.
+"${offline[@]}" "${common[@]}" bash -ec '
+  apk="$1/salida-android/medicion-a1-debug.apk"
+  packaged="$1/android/app/build/outputs/apk/debug/app-debug.apk"
+  cmp -s "$apk" "$packaged"
+  printf "APK generada. Bytes: %s. SHA-256: " "$(stat -c %s "$apk")"
+  sha256sum "$apk" | cut -d" " -f1
+  "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >"$HOME/firma.txt"
+  expected=$(sha256sum "$HOME/debug.der" | cut -d" " -f1)
+  grep -Fqx "Signer #1 certificate SHA-256 digest: $expected" "$HOME/firma.txt"
+  echo "Firma comprobada. Certificado SHA-256: $expected"
+' _ "$p"
 sudo cp "$RUNNER_TEMP/public.der" "$base/dist/public.der"
 sudo chmod 444 "$base/dist/public.der"
 "${offline[@]}" "${common[@]}" python3 "$base/tools/inspeccionar.py" "$p" "$ANDROID_HOME" "$base/dist/public.der"

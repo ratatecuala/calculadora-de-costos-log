@@ -270,3 +270,5 @@ Es una **regla permanente** (A-48, ver [AGENTS.md](AGENTS.md) §10):
 ## Primer ensayo experimental de APK A1
 
 El ensayo de GitHub se detuvo al faltar el componente de anotaciones de AGP en el repositorio verificado sin red. [Acta del ensayo y corrección del aprovisionamiento](docs/acta-ensayo-apk-a1.md).
+
+El [segundo ensayo de compilación A1](docs/acta-segundo-ensayo-apk-a1.md) produjo la APK debug en la VM aislada. Un error del inspector impidió registrar su huella y verificar el binario antes del descarte.
