@@ -748,3 +748,11 @@ El propietario eligió, en la tarjeta de decisión del hilo del proyecto (29-11-
 | ID | Decisión | Límites | Aplicación |
 |---|---|---|---|
 | A-102 | **APROBADA.** 30 días como ventana de recuperación rápida de viajes cancelados, sin eliminación automática. Codex validará el contrato 1.1 después de A1 | La compilación de A1 la gestiona Codex en GitHub. No iniciar MR1 ni trabajos adicionales por ahora | [38](38-contrato-modo-ruta.md) §3.5 (v1.1.1), PR #69 |
+
+## Decisión del 02-12-2026 (hora de Chile): IVA y cotización flexible (A-103)
+
+14:41 hora de Chile, en la tarjeta de decisión, ante **«¿Apruebas las 22 decisiones de IVA y cotización flexible como las recomiendo?»**, el propietario eligió literalmente **«Sí, aprobar las 22»** ([registro en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7353552719)).
+
+| ID | Decisión | Límites | Aplicación |
+|---|---|---|---|
+| A-103 | **APROBADAS** D-IVA-A a D-IVA-J según [39](39-selector-iva.md) v2.2 §10 (selector «Agregar IVA (19 %) / Sin agregar IVA», que reemplaza el literal de D-7; redondeo como convención de la app; solo local; total ≤ 9.999.999.999) y D-FLEX-1 a D-FLEX-12 según [40](40-cotizacion-flexible.md) v2 §10 (precio libre, por km, por hora, base + km y sugerido, con cobro mínimo como piso; tarifas por vehículo; el mínimo no incluye peajes). Resuelve D-7 y retoma D-MR-6 | Diseño aprobado, **no** implementación. **No autoriza** programar, `verified: true` ni IVA automático, MR1 ni MR7, modificar A-89, el motor o los snapshots, intervenir A1, migraciones, despliegues ni merge. Cotejo de Codex pendiente después de A1 | PR #71 (`f4febcc`) |
