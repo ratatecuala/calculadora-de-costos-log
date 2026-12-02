@@ -8,7 +8,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const A89 = '3dfd932835c6b91c370b389254e3375b48c1516b';
 const MEDICION = '751b7184fcc7b1690514963ca3ff4d79a4cb3e6c';
@@ -126,7 +126,8 @@ let nCand = 0;
     const [meta, ruta] = l.split('\t');
     return [ruta, meta.split(' ')[2]];
   }));
-  const rutas = git('ls-files', '-co', '--exclude-standard').stdout.split('\n').filter(Boolean);
+  // Solo lo que existe en disco: un archivo borrado del árbol cuenta como eliminado.
+  const rutas = [...new Set(git('ls-files', '-co', '--exclude-standard').stdout.split('\n').filter(Boolean))].filter((r) => existsSync(r));
   const blobs = spawnSync('git', ['hash-object', '--stdin-paths'], { input: rutas.join('\n') + '\n', encoding: 'utf8' });
   if (blobs.status !== 0) throw new Error(`git hash-object falló: ${blobs.stderr}`);
   const actuales = new Map(rutas.map((r, i) => [r, blobs.stdout.split('\n')[i]]));
