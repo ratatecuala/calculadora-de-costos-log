@@ -13,6 +13,11 @@ import {
   MENSAJE_ANTERIOR_NADA,
   MENSAJE_INCIERTO_UI,
   MENSAJE_INCONSISTENTE,
+  MENSAJE_MARCA_GRANDE,
+  MENSAJE_MARCA_ILEGIBLE,
+  MAX_MARCA_BYTES,
+  escribirMarca,
+  leerMarca,
   MENSAJE_LECTURA,
   MENSAJE_LECTURA_PLAZO,
   MENSAJE_PREPARACION_PLAZO,
@@ -24,7 +29,7 @@ import {
   type Plazos,
 } from '../src/medicion/importacion';
 import { exportarRespaldo } from '../src/medicion/repositorio';
-import { T0, vehiculo } from './medicion-fixtures';
+import { carga, T0, vehiculo } from './medicion-fixtures';
 
 const PL: Plazos = { lectura: 1000, preparacion: 1000, escritura: 1000, recarga: 1000, reconciliacion: 1000 };
 const nunca = <T,>() => new Promise<T>(() => {});
@@ -87,7 +92,7 @@ const resultado = (c: ControlImportacion) => {
 };
 
 describe('importación por etapas: siempre termina con un mensaje veraz', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
   afterEach(() => vi.useRealTimers());
 
   it('normal: importa, recarga, borra la marca y libera', async () => {
@@ -168,15 +173,45 @@ describe('importación por etapas: siempre termina con un mensaje veraz', () => 
     expect(resultado(c)!.texto).toContain(MENSAJE_RECARGA);
     const b = preparar();
     const p = b.c.importarArchivo(b.a, copia, nunca);
+    await hasta(() => b.c.obtener().fase === 'en_curso' && (b.c.obtener() as { etapa: string }).etapa === 'recarga');
     await vi.advanceTimersByTimeAsync(PL.recarga);
     await p;
     expect(resultado(b.c)!.texto).toMatch(/^Importado: 1 nuevos.*la pantalla no se pudo actualizar/);
     expect(resultado(b.c)!.texto).not.toMatch(/no se escribió nada|No se importó nada/);
   });
+
+  it('lecturas del estado anterior colgadas: vence el plazo antes de escribir, sin marca ni escritura', async () => {
+    const { a, marcas, c, recargar } = preparar();
+    let soltar!: () => void;
+    // La preparación termina; las lecturas del estado anterior (resumir) se cuelgan.
+    a.lote = null;
+    const obtener = a.obtener.bind(a);
+    // Solo se cuelga la lectura del vehículo por id, que hace `resumir` (la preparación lista colecciones).
+    a.obtener = (async (col: Parameters<typeof obtener>[0], id: string) => {
+      if (col === 'vehiculos') await new Promise<void>((r) => (soltar = r));
+      return obtener(col, id);
+    }) as typeof a.obtener;
+    const p = c.importarArchivo(a, copia, recargar);
+    await hasta(() => soltar !== undefined);
+    await vi.advanceTimersByTimeAsync(PL.preparacion);
+    await p;
+    expect(resultado(c)!.texto).toBe(MENSAJE_PREPARACION_PLAZO);
+    expect(marcas.v).toBeNull();
+    expect(a.lotes).toBe(0);
+    soltar();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(a.lotes).toBe(0);
+  });
 });
 
+/** Espera real (sin avanzar el reloj falso) a que el cifrado y las lecturas terminen. */
+async function hasta(cond: () => boolean) {
+  for (let i = 0; i < 2000 && !cond(); i++) await new Promise((r) => setImmediate(r));
+  expect(cond()).toBe(true);
+}
+
 describe('estado incierto: bloqueo, reconciliación y desenlace tardío', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
   afterEach(() => vi.useRealTimers());
 
   function incierto() {
@@ -195,9 +230,7 @@ describe('estado incierto: bloqueo, reconciliación y desenlace tardío', () => 
 
   it('queda incierto: bloquea reintentos y otras escrituras; la reconciliación vencida no afirma nada', async () => {
     const { a, marcas, c, recargar } = incierto();
-    const p = c.importarArchivo(a, copia, recargar);
-    await vi.advanceTimersByTimeAsync(0);
-    await p;
+    await c.importarArchivo(a, copia, recargar);
     expect(c.obtener()).toEqual({ fase: 'incierto', texto: MENSAJE_INCIERTO_UI });
     expect(c.ocupado()).toBe(true);
     expect(marcas.v).not.toBeNull(); // para reconciliar al reabrir
@@ -216,18 +249,17 @@ describe('estado incierto: bloqueo, reconciliación y desenlace tardío', () => 
     await c.importarArchivo(a, copia, recargar);
     await a.escribirYa(lote());
     resolverDesenlace('confirmada');
-    await vi.advanceTimersByTimeAsync(0);
+    await hasta(() => !c.ocupado());
     expect(resultado(c)).toMatchObject({ tipo: 'importado' });
     expect(recargas.n).toBe(1);
     expect(marcas.v).toBeNull();
-    expect(c.ocupado()).toBe(false);
   });
 
   it('abort tardío: el evento final confirma → nada escrito, libera y se puede reintentar', async () => {
     const { a, c, recargar, resolverDesenlace } = incierto();
     await c.importarArchivo(a, copia, recargar);
     resolverDesenlace('abortada');
-    await vi.advanceTimersByTimeAsync(0);
+    await hasta(() => !c.ocupado());
     expect(resultado(c)).toMatchObject({ tipo: 'error' });
     expect(resultado(c)!.texto).toMatch(/no se importó nada/);
     a.lote = null;
@@ -236,7 +268,7 @@ describe('estado incierto: bloqueo, reconciliación y desenlace tardío', () => 
     expect(resultado(c)).toMatchObject({ tipo: 'importado' });
   });
 
-  it('«Comprobar de nuevo» cuando las lecturas vuelven: completa o nada según lo que hay en el almacén', async () => {
+  it('«Comprobar de nuevo»: completa si está lo importado, nada si está exactamente lo anterior', async () => {
     const { a, c, recargar, lote } = incierto();
     await c.importarArchivo(a, copia, recargar);
     a.lecturas = null;
@@ -247,32 +279,50 @@ describe('estado incierto: bloqueo, reconciliación y desenlace tardío', () => 
     await b.c.importarArchivo(b.a, copia, b.recargar);
     b.a.lecturas = null;
     await b.c.comprobar(b.a);
-    expect(resultado(b.c)!.texto).toMatch(/no encontró la copia: no se importó nada/);
+    expect(resultado(b.c)!.texto).toMatch(/encontró todo como estaba antes: no se importó nada/);
+  });
+
+  it('un registro que no es ni el anterior ni el importado: CUARENTENA persistente (no libera, conserva la marca)', async () => {
+    const { a, marcas, c, recargar } = incierto();
+    await c.importarArchivo(a, copia, recargar);
+    a.lecturas = null;
+    await a.escribirYa([{ coleccion: 'vehiculos', registro: vehiculo({ capacidadEstanqueL: 99 }) }]);
+    await c.comprobar(a);
+    const e = c.obtener();
+    expect(e.fase).toBe('cuarentena');
+    expect((e as { diagnostico: string[] }).diagnostico.join(' ')).toMatch(/1 con otro contenido/);
+    expect(c.ocupado()).toBe(true);
+    expect(marcas.v).not.toBeNull();
+    c.olvidar();
+    await c.importarArchivo(a, copia, recargar);
+    expect(c.obtener().fase).toBe('cuarentena');
+    await expect(new AlmacenExclusivo(a, c.ocupado).guardar('cargas', { id: 'c' })).rejects.toMatchObject({ motivo: 'ocupado' });
   });
 
   it('un almacén que falla sin informar el desenlace se trata como incierto y se reconcilia', async () => {
     const { a, c, recargar } = preparar();
     a.lote = () => Promise.reject(new DOMException('Internal error', 'UnknownError'));
     await c.importarArchivo(a, copia, recargar);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(resultado(c)!.texto).toMatch(/no encontró la copia: no se importó nada/);
+    await hasta(() => !c.ocupado());
+    expect(resultado(c)!.texto).toMatch(/encontró todo como estaba antes: no se importó nada/);
   });
 });
 
 describe('reapertura con una importación sin confirmar', () => {
-  async function conMarca(escribir: 'todo' | 'nada' | 'parte') {
+  async function conMarca(escribir: 'todo' | 'nada' | 'parte' | 'otro') {
     const a = new AlmacenMemoria();
-    const origen = new AlmacenMemoria();
-    await origen.guardar('vehiculos', vehiculo());
-    await origen.guardar('vehiculos', vehiculo({ id: 'v-2', alias: 'veh-002' }));
+    const previo = vehiculo({ editadoEl: '2026-11-19T09:00:00.000-03:00' });
+    await a.guardar('vehiculos', previo); // v-1 existía: el import lo actualiza
     const esc: Escritura[] = [
-      { coleccion: 'vehiculos', registro: (await origen.obtener('vehiculos', 'v-1'))! as { id: string } },
-      { coleccion: 'vehiculos', registro: (await origen.obtener('vehiculos', 'v-2'))! as { id: string } },
+      { coleccion: 'vehiculos', registro: vehiculo({ capacidadEstanqueL: 50 }) },
+      { coleccion: 'vehiculos', registro: vehiculo({ id: 'v-2', alias: 'veh-002' }) },
     ];
+    const resumen = await resumir(a, esc);
     if (escribir === 'todo') await a.guardarLote(esc);
-    if (escribir === 'parte') await a.guardarLote(esc.slice(0, 1));
+    if (escribir === 'parte') await a.guardarLote(esc.slice(1));
+    if (escribir === 'otro') await a.guardar('vehiculos', vehiculo({ capacidadEstanqueL: 70 }));
     const marcas = new MarcasMemoria();
-    marcas.v = JSON.stringify({ iniciada: T0, resumen: resumir(esc) });
+    marcas.v = escribirMarca(resumen, T0);
     const c = new ControlImportacion(PL, marcas);
     let recargas = 0;
     await c.revisarAlAbrir(a, async () => {
@@ -281,30 +331,97 @@ describe('reapertura con una importación sin confirmar', () => {
     return { c, marcas, recargas };
   }
 
-  it('completa, nada o parcial; borra la marca y libera', async () => {
+  it('completa o nada (rollback demostrado con el estado anterior): borra la marca y libera', async () => {
     const t = await conMarca('todo');
     expect(resultado(t.c)!.texto).toBe(MENSAJE_ANTERIOR_COMPLETA);
     expect(t.recargas).toBe(1);
     expect(t.marcas.v).toBeNull();
-    expect(resultado((await conMarca('nada')).c)!.texto).toBe(MENSAJE_ANTERIOR_NADA);
-    expect(resultado((await conMarca('parte')).c)!.texto).toBe(MENSAJE_INCONSISTENTE);
+    const n = await conMarca('nada');
+    expect(resultado(n.c)!.texto).toBe(MENSAJE_ANTERIOR_NADA);
+    expect(n.marcas.v).toBeNull();
   });
 
-  it('sin marca no hace nada; una marca ilegible se descarta', async () => {
+  it('parcial o contenido inesperado: cuarentena, sin liberar ni borrar la marca', async () => {
+    for (const caso of ['parte', 'otro'] as const) {
+      const t = await conMarca(caso);
+      expect(t.c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_INCONSISTENTE });
+      expect(t.c.ocupado()).toBe(true);
+      expect(t.marcas.v).not.toBeNull();
+    }
+  });
+
+  it('marca corrupta, con otra forma o imposible de leer: cuarentena (no se libera en silencio)', async () => {
+    for (const v of ['{roto', JSON.stringify({ resumen: [] }), JSON.stringify({ v: 1, r: [['vehiculos', 'v-1', null, 'xyz']] }), JSON.stringify({ v: 1, r: [['otra', 'v-1', null, 'a'.repeat(32)]] })]) {
+      const m = new MarcasMemoria();
+      m.v = v;
+      const c = new ControlImportacion(PL, m);
+      await c.revisarAlAbrir(new AlmacenMemoria(), async () => {});
+      expect(c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_MARCA_ILEGIBLE });
+      expect(m.v).toBe(v);
+    }
+    const m = new MarcasMemoria();
+    m.leer = () => {
+      throw new DOMException('denegado', 'SecurityError');
+    };
+    const c = new ControlImportacion(PL, m);
+    await c.revisarAlAbrir(new AlmacenMemoria(), async () => {});
+    expect(c.obtener().fase).toBe('cuarentena');
+  });
+
+  it('sin marca no hace nada', async () => {
     const c = new ControlImportacion(PL, new MarcasMemoria());
     await c.revisarAlAbrir(new AlmacenMemoria(), async () => {});
     expect(c.obtener()).toEqual({ fase: 'libre', resultado: null });
-    const m = new MarcasMemoria();
-    m.v = '{roto';
-    await new ControlImportacion(PL, m).revisarAlAbrir(new AlmacenMemoria(), async () => {});
-    expect(m.v).toBeNull();
   });
 
-  it('la huella distingue contenido (sellos incluidos) y no depende del orden de las claves', () => {
-    expect(huellaRegistro({ a: 1, b: { c: 2, d: 3 } })).toBe(huellaRegistro({ b: { d: 3, c: 2 }, a: 1 }));
-    expect(huellaRegistro({ id: 'p', sello: 'x' })).not.toBe(huellaRegistro({ id: 'p', sello: 'y' }));
-    expect(huellaRegistro(null)).not.toBe(huellaRegistro({ id: 'p' }));
+  it('recomprobar en cuarentena solo libera con una reconciliación fundada', async () => {
+    const t = await conMarca('otro');
+    const a = new AlmacenMemoria();
+    await t.c.recomprobar(a, async () => {}); // el almacén vacío no es ni el estado anterior ni el importado
+    expect(t.c.obtener().fase).toBe('cuarentena');
   });
+});
+
+describe('huellas y tamaño de la marca', () => {
+  it('fotos del mismo tamaño y tipo pero distinto contenido tienen huellas distintas; el orden de claves no importa', async () => {
+    const f1 = { id: 'f', blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }) };
+    const f2 = { id: 'f', blob: new Blob([new Uint8Array([1, 2, 4])], { type: 'image/jpeg' }) };
+    expect(await huellaRegistro(f1)).not.toBe(await huellaRegistro(f2));
+    expect(await huellaRegistro({ a: 1, b: { c: 2, d: 3 } })).toBe(await huellaRegistro({ b: { d: 3, c: 2 }, a: 1 }));
+    expect(await huellaRegistro({ id: 'p', sello: 'x' })).not.toBe(await huellaRegistro({ id: 'p', sello: 'y' }));
+    expect(await huellaRegistro(null)).toBeNull();
+    expect(await huellaRegistro({ id: 'p' })).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('la marca es compacta (sin copiar los datos): en el peor caso caben 8.000 registros en MAX_MARCA_BYTES', async () => {
+    const h = 'f'.repeat(32);
+    // Peor caso: colección de nombre más largo, ids UUID y todos con estado anterior.
+    const resumen = Array.from({ length: 8000 }, () => ({ coleccion: 'presupuestos' as const, id: crypto.randomUUID(), antes: h, despues: h }));
+    const marca = escribirMarca(resumen, T0);
+    expect(marca.length).toBeLessThan(MAX_MARCA_BYTES);
+    expect(leerMarca(marca)).toHaveLength(8000);
+    // Un registro grande (foto de 2 MB) ocupa lo mismo que uno pequeño en la marca.
+    const foto = { id: 'f', blob: new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }) };
+    const [r] = await resumir(new AlmacenMemoria(), [{ coleccion: 'fotos', registro: foto }]);
+    expect(escribirMarca([r!], T0).length).toBeLessThan(200);
+  });
+
+  it('una importación cuya marca supera el límite se rechaza antes de escribir', async () => {
+    const a = new AlmacenControlado();
+    const marcas = new MarcasMemoria();
+    const c = new ControlImportacion({ ...PL, preparacion: 60_000 }, marcas);
+    const origen = new AlmacenMemoria();
+    await origen.guardar('vehiculos', vehiculo());
+    const r = await exportarRespaldo(origen, T0);
+    // Respaldo con muchas cargas ficticias válidas.
+    const base = carga(T0, 30, 1000, false, { vehiculoId: 'v-1' });
+    r.cargas = Array.from({ length: 20_000 }, () => ({ ...base, id: crypto.randomUUID() }));
+    await c.importarArchivo(a, async () => JSON.stringify(r), async () => {});
+    expect(resultado(c)!.texto).toBe(MENSAJE_MARCA_GRANDE);
+    expect(a.lotes).toBe(0); // la guardia lo detuvo antes de la transacción
+    expect(await a.listar('cargas')).toEqual([]); // …pero no escribió nada
+    expect(marcas.v).toBeNull();
+  }, 30_000);
 });
 
 describe('conflictos y navegación', () => {

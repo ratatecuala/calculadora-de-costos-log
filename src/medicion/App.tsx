@@ -30,6 +30,8 @@ const TABS: [Tab, string, () => JSX.Element][] = [
 ];
 
 const CLAVE_VEHICULO = 'medicion.vehiculoElegido';
+/** Aviso visible si la primera lectura de datos se cuelga (antes: «Cargando…» indefinido). */
+const PLAZO_CARGA_MS = 20_000;
 
 export function App() {
   const [a, setA] = useState<Almacen | null>(null);
@@ -48,30 +50,42 @@ export function App() {
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [persistente, setPersistente] = useState<boolean | null>(null);
 
+  // Cada lectura completa lleva un número: solo se aplica la última iniciada. Una lectura vencida (p. ej. la
+  // recarga tras una importación que superó su plazo) nunca pisa datos más nuevos.
+  const ultimaCarga = useRef(0);
+  const [cargaLenta, setCargaLenta] = useState(false);
+  const cargar = useCallback(async (alm: Almacen) => {
+    const n = ++ultimaCarga.current;
+    const datos = await cargarTodo(alm, isoLocal());
+    if (n === ultimaCarga.current) setD(datos);
+  }, []);
+
   useEffect(() => {
     let vivo = true;
+    let lenta: ReturnType<typeof setTimeout> | undefined;
     AlmacenIndexedDB.abrir()
       .then(async (alm) => {
-        const datos = await cargarTodo(alm, isoLocal());
         if (!vivo) return;
         // Exclusión a nivel del almacén: sin escrituras mientras una importación está en curso o sin confirmar.
         setA(new AlmacenExclusivo(alm, importacion.ocupado));
-        setD(datos);
-        // Si la app se cerró con una importación sin confirmar, se reconcilia ahora.
-        void importacion.revisarAlAbrir(alm, async () => {
-          if (vivo) setD(await cargarTodo(alm, isoLocal()));
-        });
+        // Si la app se cerró con una importación sin confirmar, se reconcilia ya (no espera a la carga).
+        void importacion.revisarAlAbrir(alm, () => cargar(alm));
+        lenta = setTimeout(() => setCargaLenta(true), PLAZO_CARGA_MS);
+        await cargar(alm);
+        clearTimeout(lenta);
+        setCargaLenta(false);
         setPersistente(await pedirPersistencia());
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'No se pudo abrir el almacenamiento local.'));
+      .catch((e: unknown) => setError(e instanceof Error && !(e instanceof DOMException) ? e.message : 'No se pudieron leer los datos guardados en este dispositivo. Cierra y vuelve a abrir la herramienta.'));
     return () => {
       vivo = false;
+      clearTimeout(lenta);
     };
-  }, []);
+  }, [cargar]);
 
   const recargar = useCallback(async () => {
-    if (a) setD(await cargarTodo(a, isoLocal()));
-  }, [a]);
+    if (a) await cargar(a);
+  }, [a, cargar]);
 
   const avisar = useCallback((t: string) => {
     setMensaje(t);
@@ -95,7 +109,7 @@ export function App() {
   }, []);
 
   const imp = usarImportacion();
-  const importando = imp.fase === 'en_curso' || imp.fase === 'incierto';
+  const importando = imp.fase === 'en_curso' || imp.fase === 'incierto' || imp.fase === 'cuarentena';
 
   // Atrás de Android (solo en la app nativa): restaurar o alta → volver; otra sección → Inicio.
   // La vista se lee de una referencia que el propio manejador actualiza: varios Atrás seguidos, antes de que
@@ -149,7 +163,20 @@ export function App() {
       </main>
     );
   }
-  if (!a || !d) return <main className="m-app m-cargando">Cargando…</main>;
+  if (!a || !d) {
+    return (
+      <main className="m-app m-cargando">
+        <p role="status" data-cargando>
+          {imp.fase === 'en_curso' && imp.etapa === 'reconciliacion' ? 'Comprobando una importación anterior que quedó sin confirmar…' : 'Cargando…'}
+        </p>
+        {cargaLenta ? (
+          <p className="m-aviso" role="alert" data-carga-lenta>
+            Leer los datos de este dispositivo está tardando más de lo normal. Si no avanza, cierra la herramienta por completo y vuelve a abrirla.
+          </p>
+        ) : null}
+      </main>
+    );
+  }
 
   const ctx: Contexto = { a, d, veh, recargar, elegirVehiculo, irA, avisar, abrirAlta: (previo) => {
       desarmarSalida();

@@ -14,8 +14,9 @@
  * otras escrituras), se reconcilia leyendo las colecciones afectadas (ids y contenido, sellos incluidos)
  * y se ofrece comprobar de nuevo o cerrar y reabrir, donde la marca se reconcilia automáticamente.
  */
-import { ErrorAlmacen, esSinEspacio, MENSAJE_FALLO, MENSAJE_SIN_ESPACIO, type Almacen, type Coleccion, type Desenlace, type Escritura } from './almacen';
+import { COLECCIONES, ErrorAlmacen, esSinEspacio, MENSAJE_FALLO, MENSAJE_SIN_ESPACIO, type Almacen, type Coleccion, type Desenlace, type Escritura } from './almacen';
 import { fusionarRespaldo, leerRespaldo, RespaldoInvalidoError, type Respaldo } from './repositorio';
+import { huellaCanonica } from '../shared/campo/index.js';
 
 export interface Plazos {
   lectura: number;
@@ -34,17 +35,26 @@ export type EstadoImportacion =
   | { fase: 'libre'; resultado: { tipo: TipoResultado; texto: string; n: number; reapertura?: true } | null }
   | { fase: 'en_curso'; etapa: Etapa }
   | { fase: 'conflictos'; texto: string; conflictos: string[] }
-  | { fase: 'incierto'; texto: string };
+  | { fase: 'incierto'; texto: string }
+  /** Reconciliación sin fundamento (parcial, inesperada o marca ilegible): bloqueo persistente, solo lectura. */
+  | { fase: 'cuarentena'; texto: string; diagnostico: string[] };
 
 export const MENSAJE_LECTURA = 'No se pudo leer el archivo elegido. No se importó nada.';
 export const MENSAJE_LECTURA_PLAZO = 'El archivo elegido no terminó de leerse a tiempo. No se importó nada. Vuelve a intentarlo.';
 export const MENSAJE_PREPARACION_PLAZO = 'La revisión de la copia no terminó a tiempo y se canceló antes de escribir. No se importó nada. Vuelve a intentarlo.';
 export const MENSAJE_RECARGA = 'La copia quedó guardada, pero la pantalla no se pudo actualizar: cierra y vuelve a abrir la herramienta.';
-export const MENSAJE_SIN_MARCA = 'No hay espacio ni para preparar la importación en este dispositivo. No se importó nada. Libera espacio y vuelve a intentarlo.';
+export const MENSAJE_SIN_MARCA =
+  'No se pudo preparar la importación: el almacenamiento auxiliar de la app está lleno o bloqueado. No se importó nada. Vuelve a intentarlo; si se repite, libera espacio.';
 export const MENSAJE_INCIERTO_UI =
   'El dispositivo todavía no confirma si guardó la copia. Se guarda completa o no se guarda, nunca a medias. No importes otra copia ni registres datos todavía: pulsa «Comprobar de nuevo» en un momento. Si sigue igual, cierra la herramienta por completo y vuelve a abrirla: al abrir se comprueba sola.';
 export const MENSAJE_INCONSISTENTE =
-  'La comprobación encontró solo una parte de la copia, algo que no debería ocurrir. No importes de nuevo: exporta una copia de este dispositivo y avisa para revisarla.';
+  'La comprobación no pudo confirmar en qué estado quedó la importación (encontró una parte de la copia o datos que no corresponden). Para proteger tus datos, la herramienta queda en solo lectura: no importes ni registres nada. Exporta una copia de este dispositivo con el botón de abajo y avisa para revisarla.';
+export const MENSAJE_MARCA_ILEGIBLE =
+  'Hay una importación anterior sin confirmar que no se pudo comprobar (su registro está dañado o no se puede leer). Para proteger tus datos, la herramienta queda en solo lectura: exporta una copia de este dispositivo y avisa para revisarla.';
+/** Límite del registro de la importación en curso (localStorage tiene su propia cuota, aparte de IndexedDB). */
+export const MAX_MARCA_BYTES = 1024 * 1024;
+export const MENSAJE_MARCA_GRANDE =
+  'Esta copia cambia demasiados registros para importarla de forma segura de una sola vez en este dispositivo (el límite seguro es de al menos 8.000 registros nuevos o cambiados). No se importó nada.';
 export const MENSAJE_ANTERIOR_COMPLETA = 'La importación anterior, que había quedado sin confirmar, sí se guardó completa.';
 export const MENSAJE_ANTERIOR_NADA = 'La importación anterior, que había quedado sin confirmar, no se guardó: no se importó nada. Puedes volver a intentarlo.';
 
@@ -61,32 +71,100 @@ export function mensajeErrorImportacion(err: unknown): string {
 export interface ResumenEscritura {
   coleccion: Coleccion;
   id: string;
-  huella: string;
+  /** Huella del registro ANTES de importar (null = no existía). */
+  antes: string | null;
+  /** Huella del registro que se escribe. */
+  despues: string;
 }
 
-/** Huella de un registro: JSON canónico (claves ordenadas); las fotos, por sus metadatos y el tamaño del Blob. */
-export function huellaRegistro(r: unknown): string {
-  const canon = (x: unknown): unknown => {
-    if (typeof Blob !== 'undefined' && x instanceof Blob) return { blob: x.size, tipo: x.type };
-    if (Array.isArray(x)) return x.map(canon);
-    if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon((x as Record<string, unknown>)[k])]));
+/** Bytes de un Blob en base64, por tramos (sin desbordar la pila con fotos grandes). */
+async function base64DeBlob(b: Blob): Promise<string> {
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * Huella de un registro: SHA-256 (con `huellaCanonica` del contrato público de #55, sin cifrado propio) de su
+ * forma canónica; cada Blob (foto) entra con sus BYTES reales, su tipo y su tamaño. `null` si no existe.
+ */
+export async function huellaRegistro(r: unknown): Promise<string | null> {
+  if (r === null || r === undefined) return null;
+  const canon = async (x: unknown): Promise<unknown> => {
+    if (typeof Blob !== 'undefined' && x instanceof Blob) return { blob: await base64DeBlob(x), tipo: x.type, bytes: x.size };
+    if (Array.isArray(x)) return Promise.all(x.map((v) => (v === undefined ? null : canon(v))));
+    if (x && typeof x === 'object') {
+      const o: Record<string, unknown> = {};
+      for (const k of Object.keys(x)) if ((x as Record<string, unknown>)[k] !== undefined) o[k] = await canon((x as Record<string, unknown>)[k]);
+      return o;
+    }
     return x;
   };
-  return JSON.stringify(canon(r));
+  return ((await huellaCanonica(await canon(r))) as string).slice(0, LARGO_HUELLA);
 }
 
-export function resumir(escrituras: Escritura[]): ResumenEscritura[] {
-  return escrituras.map((e) => ({ coleccion: e.coleccion, id: e.registro.id, huella: huellaRegistro(e.registro) }));
+/** Huellas de 128 bits (32 hex): suficientes para distinguir contenidos; en el peor caso caben 8.000 registros en la marca. */
+export const LARGO_HUELLA = 32;
+
+/** Resumen compacto (ids y huellas, sin copiar los datos) con el estado anterior y el posterior de cada registro. */
+export async function resumir(a: Almacen, escrituras: Escritura[]): Promise<ResumenEscritura[]> {
+  const out: ResumenEscritura[] = [];
+  for (const e of escrituras) {
+    out.push({ coleccion: e.coleccion, id: e.registro.id, antes: await huellaRegistro(await a.obtener(e.coleccion, e.registro.id)), despues: (await huellaRegistro(e.registro))! });
+  }
+  return out;
 }
 
-export type Reconciliacion = 'completa' | 'nada' | 'parcial';
+export type Reconciliacion = { estado: 'completa' | 'nada' } | { estado: 'cuarentena'; diagnostico: string[] };
 
-/** Compara cada registro que se iba a escribir con lo que hay en el almacén. */
+/**
+ * Compara cada registro con su estado anterior y el previsto. «completa»: todos en el previsto; «nada»:
+ * todos en el anterior (rollback demostrado, no solo «distinto»); cualquier otra combinación (parcial o un
+ * contenido que no es ni el anterior ni el previsto) es cuarentena, con diagnóstico.
+ */
 export async function reconciliar(a: Almacen, resumen: ResumenEscritura[]): Promise<Reconciliacion> {
-  let iguales = 0;
-  for (const r of resumen) if (huellaRegistro(await a.obtener(r.coleccion, r.id)) === r.huella) iguales++;
-  if (iguales === resumen.length) return 'completa';
-  return iguales === 0 ? 'nada' : 'parcial';
+  let aplicados = 0;
+  let previos = 0;
+  const inesperados: string[] = [];
+  for (const r of resumen) {
+    const h = await huellaRegistro(await a.obtener(r.coleccion, r.id));
+    const esDespues = h === r.despues;
+    const esAntes = h === r.antes;
+    if (esDespues) aplicados++;
+    if (esAntes) previos++;
+    if (!esDespues && !esAntes) inesperados.push(`${r.coleccion}/${r.id}: contenido distinto del anterior y del importado`);
+  }
+  if (!inesperados.length && aplicados === resumen.length) return { estado: 'completa' };
+  if (!inesperados.length && previos === resumen.length) return { estado: 'nada' };
+  return {
+    estado: 'cuarentena',
+    diagnostico: [`${resumen.length} registro(s) previstos: ${aplicados} con el contenido importado, ${previos} con el anterior, ${inesperados.length} con otro contenido.`, ...inesperados.slice(0, 20)],
+  };
+}
+
+/** Marca compacta: `{v:1, iniciada, r:[[colección, id, antes|null, después], …]}` (sin copiar los datos). */
+export function escribirMarca(resumen: ResumenEscritura[], iniciada: string): string {
+  return JSON.stringify({ v: 1, iniciada, r: resumen.map((e) => [e.coleccion, e.id, e.antes, e.despues]) });
+}
+
+/** Valida la forma de una marca leída de localStorage; `null` si es ilegible o no tiene la forma exacta. */
+export function leerMarca(texto: string): ResumenEscritura[] | null {
+  try {
+    const m = JSON.parse(texto) as { v?: unknown; r?: unknown };
+    const h = (x: unknown) => typeof x === 'string' && x.length === LARGO_HUELLA && /^[0-9a-f]+$/.test(x);
+    if (m?.v !== 1 || !Array.isArray(m.r) || !m.r.length) return null;
+    const out: ResumenEscritura[] = [];
+    for (const e of m.r as unknown[]) {
+      if (!Array.isArray(e) || e.length !== 4) return null;
+      const [coleccion, id, antes, despues] = e as unknown[];
+      if (!(COLECCIONES as readonly unknown[]).includes(coleccion) || typeof id !== 'string' || !id || !h(despues) || !(antes === null || h(antes))) return null;
+      out.push({ coleccion: coleccion as Coleccion, id, antes: antes as string | null, despues: despues as string });
+    }
+    return out;
+  } catch {
+    return null;
+  }
 }
 
 // ---------- Marca persistente (reapertura) ----------
@@ -170,7 +248,7 @@ export class ControlImportacion {
     return () => this.oyentes.delete(fn);
   };
   /** Bloquea escrituras, reintentos y navegación: importación en curso o sin confirmar. */
-  ocupado = (): boolean => this.estado.fase === 'en_curso' || this.estado.fase === 'incierto';
+  ocupado = (): boolean => this.estado.fase === 'en_curso' || this.estado.fase === 'incierto' || this.estado.fase === 'cuarentena';
 
   private fijar(e: EstadoImportacion): void {
     this.estado = e;
@@ -276,9 +354,21 @@ export class ControlImportacion {
 
   /** Escribe el lote. Si no queda escrito, deja fijado el estado (error o incierto) y se rechaza. */
   private async escribir(a: Almacen, escrituras: Escritura[], recargar: () => Promise<void>): Promise<'escrito'> {
-    const resumen = resumir(escrituras);
+    // Estado anterior y previsto de cada registro, con plazo (solo lecturas: si vence, nada se escribe).
+    let resumen: ResumenEscritura[];
     try {
-      this.marcas.escribir(JSON.stringify({ iniciada: new Date().toISOString(), resumen }));
+      resumen = await conPlazo(resumir(a, escrituras), this.plazos.preparacion);
+    } catch (err) {
+      this.terminar('error', err instanceof PlazoVencido ? MENSAJE_PREPARACION_PLAZO : mensajeErrorImportacion(err));
+      throw new CanceladaAntesDeEscribir();
+    }
+    const marca = escribirMarca(resumen, new Date().toISOString());
+    if (marca.length > MAX_MARCA_BYTES) {
+      this.terminar('error', MENSAJE_MARCA_GRANDE);
+      throw new CanceladaAntesDeEscribir();
+    }
+    try {
+      this.marcas.escribir(marca);
     } catch {
       this.terminar('error', MENSAJE_SIN_MARCA);
       throw new CanceladaAntesDeEscribir();
@@ -323,29 +413,37 @@ export class ControlImportacion {
       return; // sigue incierto: el mensaje ya ofrece comprobar de nuevo o reabrir
     }
     if (this.estado.fase !== 'incierto' || this.pendiente?.resumen !== resumen) return;
+    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico);
     this.borrarMarca();
-    if (r === 'completa') await this.recargarYTerminar(recargar, 'Importado: la comprobación encontró la copia completa.');
-    else if (r === 'nada') this.terminar('error', 'La comprobación no encontró la copia: no se importó nada. Puedes volver a intentarlo.');
-    else this.terminar('error', MENSAJE_INCONSISTENTE);
+    if (r.estado === 'completa') await this.recargarYTerminar(recargar, 'Importado: la comprobación encontró la copia completa.');
+    else this.terminar('error', 'La comprobación encontró todo como estaba antes: no se importó nada. Puedes volver a intentarlo.');
+  }
+
+  /** Bloqueo persistente: la marca se conserva (se vuelve a comprobar al reabrir) y no se admite escribir. */
+  private cuarentena(texto: string, diagnostico: string[]): void {
+    this.fijar({ fase: 'cuarentena', texto, diagnostico });
+  }
+
+  /** En cuarentena: vuelve a comprobar (p. ej. tras reabrir); solo sale con una reconciliación fundada. */
+  async recomprobar(a: Almacen, recargar: () => Promise<void>): Promise<void> {
+    if (this.estado.fase !== 'cuarentena') return;
+    this.fijar({ fase: 'libre', resultado: null });
+    await this.revisarAlAbrir(a, recargar);
   }
 
   /** Al abrir la herramienta: si quedó una importación sin confirmar (la app se cerró), se reconcilia. */
   async revisarAlAbrir(a: Almacen, recargar: () => Promise<void>): Promise<void> {
+    if (this.ocupado()) return;
     let marca: string | null;
     try {
       marca = this.marcas.leer();
-    } catch {
-      return;
+    } catch (err) {
+      // No se sabe si hay una importación pendiente: no se libera en silencio.
+      return this.cuarentena(MENSAJE_MARCA_ILEGIBLE, [`No se pudo leer el registro de importación: ${err instanceof Error ? err.message : String(err)}`]);
     }
-    if (!marca || this.ocupado()) return;
-    let resumen: ResumenEscritura[];
-    try {
-      resumen = (JSON.parse(marca) as { resumen: ResumenEscritura[] }).resumen;
-      if (!Array.isArray(resumen)) throw new Error();
-    } catch {
-      this.borrarMarca();
-      return;
-    }
+    if (!marca) return;
+    const resumen = leerMarca(marca);
+    if (!resumen) return this.cuarentena(MENSAJE_MARCA_ILEGIBLE, [`Registro de importación con forma inválida (${marca.length} caracteres).`]);
     this.reapertura = true; // el resultado se muestra en la app aunque no haya una pantalla de importación
     this.fijar({ fase: 'en_curso', etapa: 'reconciliacion' });
     let r: Reconciliacion;
@@ -356,10 +454,10 @@ export class ControlImportacion {
       this.fijar({ fase: 'incierto', texto: MENSAJE_INCIERTO_UI });
       return;
     }
+    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico);
     this.borrarMarca();
-    if (r === 'completa') await this.recargarYTerminar(recargar, MENSAJE_ANTERIOR_COMPLETA);
-    else if (r === 'nada') this.terminar('error', MENSAJE_ANTERIOR_NADA);
-    else this.terminar('error', MENSAJE_INCONSISTENTE);
+    if (r.estado === 'completa') await this.recargarYTerminar(recargar, MENSAJE_ANTERIOR_COMPLETA);
+    else this.terminar('error', MENSAJE_ANTERIOR_NADA);
   }
 
   private async recargarYTerminar(recargar: () => Promise<void>, texto: string): Promise<void> {

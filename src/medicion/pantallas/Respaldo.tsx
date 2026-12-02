@@ -8,7 +8,9 @@
 import { useSyncExternalStore } from 'react';
 import { AlmacenExclusivo, type Almacen } from '../almacen';
 import { importacion, type Etapa } from '../importacion';
-import { useCtx } from '../ui';
+import { exportarRespaldo } from '../repositorio';
+import { isoLocal } from '../tiempo';
+import { descargar, useCtx } from '../ui';
 
 const ETAPAS: Record<Etapa, string> = {
   lectura: 'Leyendo el archivo…',
@@ -28,10 +30,10 @@ export function usarImportacion() {
 }
 
 export function ImportarCopia({ principal = false }: { principal?: boolean }) {
-  const { a, recargar } = useCtx();
+  const { a, recargar, avisar } = useCtx();
   const e = usarImportacion();
   const crudo = almacenDeImportacion(a);
-  const ocupado = e.fase === 'en_curso' || e.fase === 'incierto';
+  const ocupado = e.fase === 'en_curso' || e.fase === 'incierto' || e.fase === 'cuarentena';
 
   return (
     <>
@@ -63,6 +65,39 @@ export function ImportarCopia({ principal = false }: { principal?: boolean }) {
           <button type="button" className="m-btn m-btn-sec" data-importacion-comprobar onClick={() => void importacion.comprobar(crudo)}>
             Comprobar de nuevo
           </button>
+        </div>
+      ) : null}
+      {e.fase === 'cuarentena' ? (
+        <div className="m-confirmar" data-importacion-cuarentena>
+          <p className="m-aviso" role="alert">
+            {e.texto}
+          </p>
+          <ul className="m-avisos" data-diagnostico>
+            {e.diagnostico.map((t) => (
+              <li key={t} className="m-nota">
+                {t}
+              </li>
+            ))}
+          </ul>
+          <div className="m-fila m-envolver">
+            <button
+              type="button"
+              className="m-btn m-btn-primario"
+              data-exportar-cuarentena
+              onClick={() => {
+                // Solo lectura: no registra la fecha de la copia ni escribe nada.
+                void exportarRespaldo(crudo, isoLocal(), true).then(
+                  (r) => descargar(`respaldo-medicion-revision-${isoLocal().slice(0, 10)}.json`, JSON.stringify(r), 'application/json'),
+                  () => avisar('No se pudo leer los datos para exportarlos. Cierra y vuelve a abrir la herramienta.'),
+                );
+              }}
+            >
+              Exportar copia de este dispositivo
+            </button>
+            <button type="button" className="m-btn m-btn-sec" data-importacion-recomprobar onClick={() => void importacion.recomprobar(crudo, recargar)}>
+              Comprobar de nuevo
+            </button>
+          </div>
         </div>
       ) : null}
       {e.fase === 'libre' && e.resultado && !e.resultado.reapertura ? (

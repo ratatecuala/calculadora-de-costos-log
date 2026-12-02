@@ -26,11 +26,11 @@ const CAMBIOS_A1 = new Set(['src/medicion/main.tsx', 'src/medicion/ui.tsx', 'src
 const CANDIDATO = '1a4ea72deb2a621ad0f6069bdbf91c503818b55f';
 const ESTE = 'scripts/android-a1/verificar-bases.mjs';
 const CORRECCIONES_A1 = {
-  'README.md': 'afc4e691fd867c5f61ef8f4603732bd355643f25',
+  'README.md': '5171a08be0b27d97f4953ca9eb1407989d13321d',
   'android/app/src/main/java/app/medicion/privada/ControlAtras.java': '8ba488ed13578c4b5a65cc9e5f4e15e854f1f51b',
   'android/app/src/main/java/app/medicion/privada/MainActivity.java': 'ffbc7259069685df03e04c96f0a46dd1f2772e3a',
-  'docs/36-android-a1.md': '6afde98c7d8e24f46a85ce46c6550c3ac943e8f2',
-  'scripts/android-a1/atras-importacion.mjs': '003baf29fbb3f3aad8bbdf14d2d4ec19013d274d',
+  'docs/36-android-a1.md': '53735c975700c2d7556f7901bad6a38d25c1f1ea',
+  'scripts/android-a1/atras-importacion.mjs': '98a6444feae9399d2a53d474e78fc455a9aa5d0c',
   'scripts/android-a1/atras-jvm/PruebaAtras.java': 'eb229b9c3ffc840647dc74d9db270e0c8c3b5181',
   'scripts/android-a1/atras-jvm/ejecutar.sh': '8f98edbf3ce221b31aa9e2b8de68df01465330a2',
   'scripts/android-a1/atras-jvm/stubs/android/os/Bundle.java': 'd610e3542828b934992af63fdf6e42ba3cc1a8f9',
@@ -40,14 +40,14 @@ const CORRECCIONES_A1 = {
   'scripts/android-a1/atras-jvm/stubs/androidx/activity/OnBackPressedDispatcher.java': 'f797966bd66fd263881e72efe61533a0e86329d3',
   'scripts/android-a1/atras-jvm/stubs/com/getcapacitor/Bridge.java': '80fb0d4d5fbb556ab45b9828b36b4844046b7977',
   'scripts/android-a1/atras-jvm/stubs/com/getcapacitor/BridgeActivity.java': 'b0ba6738581ff688daffd2f335ef36bad2d38f8d',
-  'src/medicion/App.tsx': '3c3fb0816f8b121a5e914af33ffa92e22421f038',
+  'src/medicion/App.tsx': '2f634e2db644f5c5b6320dc5db053fd07fac317e',
   'src/medicion/almacen.ts': 'd9bdfa1bd62616042dad6ac7e4049dbdefa3339f',
   'src/medicion/atras.ts': '3f63b904c6fd4f8af592b253060cdd9b79c28e93',
-  'src/medicion/importacion.ts': '11757b6442ec266da4abe48c05cb53124b03b535',
+  'src/medicion/importacion.ts': 'b7316b30ed758075e9f9882a47001fe59c8edff3',
   'src/medicion/pantallas/Alta.tsx': '672395eff05b138e22b753ea5bafc719ceab9483',
-  'src/medicion/pantallas/Respaldo.tsx': 'df56694aabdda291e591bbe5272268a6fb088461',
+  'src/medicion/pantallas/Respaldo.tsx': '6b124f7036d6b2e90318685e351843aaff6dd30f',
   'tests/medicion-a1-atras-respaldo.test.ts': 'bde4aafc2a5605f7d4f94812bf4fb53b65982f8a',
-  'tests/medicion-a1-importacion.test.ts': 'b47648044c0a514c69b7c47dfdea3c76e6ece148',
+  'tests/medicion-a1-importacion.test.ts': '4e1b79e0925ac69b74cea276a56dddb2f8e19ee2',
 };
 
 /** A-98: única excepción en #57. `src/shared/campo/huella.js` puede diferir SOLO en el SHA-256 de

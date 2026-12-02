@@ -167,7 +167,7 @@ test('sin evento final: queda incierto, bloquea, «Comprobar de nuevo» reconcil
   assert.ok(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), 'Marca para reconciliar al reabrir');
   await p.evaluate(() => { window.__falloIDB = undefined; window.__lecturasColgadas = false; });
   await p.locator('[data-importacion-comprobar]').click();
-  await p.getByText(/no encontró la copia: no se importó nada/).waitFor();
+  await p.getByText(/encontró todo como estaba antes: no se importó nada/).waitFor();
   assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), null);
   await importar(p);
   await p.getByText(/^Importado: \d+ nuevos/).waitFor();
@@ -175,11 +175,53 @@ test('sin evento final: queda incierto, bloquea, «Comprobar de nuevo» reconcil
 
 test('reapertura con una importación sin confirmar: se reconcilia sola al abrir', async (t) => {
   const p = await abrir(t);
-  const resumen = [{ coleccion: 'vehiculos', id: 'no-existe', huella: '{}' }];
-  await p.evaluate((m) => localStorage.setItem('medicion.importacionPendiente', m), JSON.stringify({ iniciada: 'x', resumen }));
+  // El registro previsto no existía antes (antes = null) y sigue sin existir: rollback demostrado.
+  const marca = JSON.stringify({ v: 1, iniciada: 'x', r: [['vehiculos', 'no-existe', null, 'a'.repeat(32)]] });
+  await p.evaluate((m) => localStorage.setItem('medicion.importacionPendiente', m), marca);
   await p.reload();
   await p.locator('[data-resultado-reapertura]').getByText(/La importación anterior, que había quedado sin confirmar, no se guardó/).waitFor();
   assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), null);
+});
+
+test('marca dañada al abrir: cuarentena de solo lectura, exportación disponible, Atrás retenido, marca conservada', async (t) => {
+  const p = await abrir(t);
+  await p.evaluate(() => localStorage.setItem('medicion.importacionPendiente', '{dañada'));
+  // Como hace el puente nativo de la app: Filesystem y Share responden por `nativePromise`. Se registra la
+  // ruta pedida para comprobar que la exportación leyó los datos y llegó a escribir el archivo.
+  await p.addInitScript(() => {
+    window.__exportado = null;
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: 'Filesystem', methods: [{ name: 'writeFile', rtype: 'promise' }] },
+        { name: 'Share', methods: [{ name: 'share', rtype: 'promise' }] },
+      ],
+      nativePromise: (plugin, metodo, opciones) => {
+        if (plugin === 'Filesystem' && metodo === 'writeFile') { window.__exportado = opciones.path; return Promise.resolve({ uri: 'file:///x' }); }
+        return Promise.resolve({});
+      },
+    };
+  });
+  await p.reload();
+  await p.locator('[data-importacion-cuarentena]').waitFor();
+  assert.match(await p.locator('[data-importacion-cuarentena]').textContent(), /solo lectura/);
+  assert.equal(await p.locator('[data-respaldo-importar]').isDisabled(), true);
+  assert.equal(await atras(p), true);
+  await p.locator('[data-exportar-cuarentena]').click();
+  await p.waitForFunction(() => window.__exportado !== null, null, { timeout: 10_000 });
+  assert.match(await p.evaluate(() => window.__exportado), /^Medición\/respaldo-medicion-revision-.*\.json$/);
+  await p.locator('[data-aviso-exportacion]').waitFor();
+  await p.locator('[data-importacion-recomprobar]').click();
+  await p.locator('[data-importacion-cuarentena]').waitFor();
+  assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), '{dañada');
+});
+
+test('arranque con lecturas colgadas: aviso visible en lugar de «Cargando…» indefinido', { timeout: 60_000 }, async (t) => {
+  const p = await abrir(t);
+  await p.evaluate(() => sessionStorage.setItem('colgarLecturas', '1'));
+  await p.addInitScript(() => { if (sessionStorage.getItem('colgarLecturas')) window.__lecturasColgadas = true; });
+  await p.reload();
+  await p.locator('[data-carga-lenta]').waitFor({ timeout: 30_000 });
+  await p.evaluate(() => sessionStorage.removeItem('colgarLecturas'));
 });
 
 test('con vehículo: navegar desarma la salida pendiente; dos Atrás rápidos desde una sección no salen', async (t) => {
