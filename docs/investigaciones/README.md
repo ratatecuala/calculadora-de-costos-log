@@ -18,7 +18,6 @@ Por instrucción expresa del propietario del 02-12-2026, las investigaciones dis
 | 26-11 | [Configuración vehicular y UX](2026-11-26-configuracion-vehiculos-ux.md) | #22, #46, #54, PR #57 | Catálogo piloto de hasta 15 versiones verificadas, sin patente obligatoria; fuentes y licencias |
 | 30-11 | [Viabilidad móvil](2026-11-30-viabilidad-movil.md) | PR #66 y #69; A-101/A-102 | GPS explícito, offline, TAG, OCR local, permisos y distribución; respetar el contrato vigente |
 | 02-12 | [Gasmy, MiCupo e intermediación](2026-12-02-gasmy-micupo-intermediacion.md) | #36, #43, PR #69 | Diferenciación por rentabilidad y cotización; adopción real tras lanzamiento; marketplace aún no autorizado |
-
 | 02-12 | [Rutas OSM a costo $0](2026-12-02-rutas-osm-costo-cero.md) | #9, #15, #19, D-A4; PR #69 | [Revisión GPT](2026-12-02-rutas-osm-revision-gpt.md): hipótesis offline; geocodificación, compatibilidad, distribución y licencia pendientes |
 
 Las nueve copias contienen el texto recuperable completo, sin imágenes de terceros ni marcadores de citas internos del chat. Los enlaces explícitos se preservan. En particular los informes móvil y Gasmy no traen URL para muchas referencias: quedan pendientes de recuperar de los originales. No son nueve nuevas auditorías; no se verificó nuevamente cada fuente, cifra o vigencia. No se afirma que C-1/C-2 completos u otros encargos no recuperados estén archivados.
