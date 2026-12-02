@@ -1,216 +1,349 @@
 /**
- * Hallazgos de Codex tras aprobar las APK de A1 (candidato 1a4ea72), reproducidos sin teléfono:
- * 1. Atrás nativo del paso 4 al 3 del alta: `MainActivity` no atendía el Atrás (Capacitor 8 sin plugin App),
- *    así que Android cerraba la app en vez de retroceder un paso.
- * 2. Importar un respaldo con poco espacio: `guardarLote` podía no terminar nunca (sin respuesta visible) y,
- *    si fallaba, entregaba el error técnico del navegador en inglés.
- * Sin red, sin navegador y sin dependencias nuevas; IndexedDB se simula con una transacción falsa.
+ * Hallazgos de Codex tras aprobar las APK de A1 (candidato 1a4ea72) y auditoría de GPT sobre e8f6db3,
+ * reproducidos sin teléfono:
+ * 1. Atrás nativo: `MainActivity` no atendía el Atrás (Capacitor 8 sin plugin App) y Android cerraba la app
+ *    desde el paso 4 del alta. Aquí: el contrato del lado nativo, la decisión en JS (bloqueos, errores,
+ *    desarme, reloj monotónico) y, si hay JDK, la prueba JVM de MainActivity/ControlAtras con stubs.
+ * 2. Escritura de una importación con poco espacio (`guardarLote`): siempre termina, pero solo afirma
+ *    «nada escrito» con el evento `abort` de IndexedDB y «escrito» con `complete`; sin evento, «incierto»
+ *    con desenlace tardío. IndexedDB se simula con una transacción controlable.
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as almacen from '../src/medicion/almacen';
 import * as atras from '../src/medicion/atras';
 
-const java = readFileSync(new URL('../android/app/src/main/java/app/medicion/privada/MainActivity.java', import.meta.url), 'utf8');
+const leer = (r: string) => readFileSync(new URL(`../${r}`, import.meta.url), 'utf8');
+const java = leer('android/app/src/main/java/app/medicion/privada/MainActivity.java');
+const control = leer('android/app/src/main/java/app/medicion/privada/ControlAtras.java');
+const hayJavac = spawnSync('javac', ['-version']).status === 0;
 
-describe('Atrás nativo (A1-03)', () => {
-  it('MainActivity intercepta el Atrás y se lo ofrece a la herramienta antes de dejar salir a Android', () => {
-    expect(java).toMatch(/getOnBackPressedDispatcher\(\)\.addCallback\(/);
+describe('Atrás nativo (A1-03): lado Android', () => {
+  it('MainActivity registra un OnBackPressedCallback y delega en ControlAtras', () => {
     expect(java).toMatch(/new OnBackPressedCallback\(true\)/);
-    expect(java).toMatch(/evaluateJavascript\(CONSULTA_ATRAS/);
-    expect(java).toMatch(/window\.medicionAtras\(\)===true/);
-    // Solo un `true` estricto retiene el Atrás; cualquier otra respuesta (null, error, sin cargar) deja salir.
-    expect(java).toMatch(/if \(!"true"\.equals\(respuesta\)\) salir\(\);/);
-    expect(java).toMatch(/setEnabled\(false\);\s*getOnBackPressedDispatcher\(\)\.onBackPressed\(\);\s*setEnabled\(true\);/);
+    expect(java).toMatch(/getOnBackPressedDispatcher\(\)\.addCallback\(this, callback\)/);
+    expect(java).toMatch(/atras\.alPulsar\(\)/);
+    expect(java).toMatch(/callback\.setEnabled\(false\);\s*getOnBackPressedDispatcher\(\)\.onBackPressed\(\);\s*callback\.setEnabled\(true\);/);
+    expect(java).toMatch(/web\.evaluateJavascript\(js, respuesta::accept\)/);
+    expect(java).toMatch(/atras\.alReanudar\(\)/);
   });
 
-  describe('secuencia del alta: paso 4 → 3 → 2 → 1 → cancelar → Inicio → aviso → salir', () => {
-    beforeEach(() => atras.reiniciarAtras?.());
+  it('ControlAtras consulta window.medicionAtras y distingue atendido, salir, ausente y error', () => {
+    expect(control).toContain("if(typeof window.medicionAtras!=='function')return 'ausente'");
+    expect(control).toContain("return window.medicionAtras()===true?'atendido':'salir'");
+    expect(control).toContain("catch(e){return 'error';}");
+    expect(control).not.toMatch(/^import android/m); // sin Android: probable en JVM
+  });
 
-    it('cada Atrás retrocede un paso; en Inicio avisa y solo el segundo Atrás sale', () => {
-      expect(typeof atras.atenderAtras).toBe('function');
-      // Modelo de App.tsx y Alta.tsx: el alta (montada después) se consulta primero.
-      const app = { alta: true, tab: 'vehiculo' as string };
-      let paso = 3; // «Paso 4 de 4»
-      const avisos: string[] = [];
-      atras.alPedirSalida(() => avisos.push('Pulsa Atrás otra vez para salir'));
-      atras.registrarAtras({
-        current: () => {
-          if (app.alta) return false;
-          if (app.tab !== 'inicio') {
-            app.tab = 'inicio';
-            return true;
-          }
-          return false;
-        },
-      });
-      const quitarAlta = atras.registrarAtras({
-        current: () => {
-          if (paso > 0) {
-            paso -= 1;
-            return true;
-          }
-          app.alta = false; // onCancelar
-          return true;
-        },
-      });
-      const t0 = 1_000_000;
-      expect(atras.atenderAtras(t0)).toBe(true);
-      expect(paso).toBe(2); // paso 4 → 3
-      expect(atras.atenderAtras(t0)).toBe(true);
-      expect(atras.atenderAtras(t0)).toBe(true);
-      expect(paso).toBe(0);
-      expect(atras.atenderAtras(t0)).toBe(true);
-      expect(app.alta).toBe(false);
-      quitarAlta();
-      expect(atras.atenderAtras(t0)).toBe(true);
-      expect(app.tab).toBe('inicio');
-      expect(avisos).toEqual([]);
-      // Inicio: primer Atrás avisa y retiene; segundo, dentro del plazo, deja salir a Android.
-      expect(atras.atenderAtras(t0)).toBe(true);
-      expect(avisos).toHaveLength(1);
-      expect(atras.atenderAtras(t0 + atras.PLAZO_SALIDA_MS - 1)).toBe(false);
-      // Pasado el plazo vuelve a avisar en vez de salir.
-      expect(atras.atenderAtras(t0 + 10 * atras.PLAZO_SALIDA_MS)).toBe(true);
-      expect(atras.atenderAtras(t0 + 10 * atras.PLAZO_SALIDA_MS + 1)).toBe(false);
-      expect(avisos).toHaveLength(2);
-    });
-
-    it('si una pantalla atiende el Atrás, se desarma la salida pendiente', () => {
-      let abierta = false;
-      atras.registrarAtras({ current: () => (abierta ? ((abierta = false), true) : false) });
-      expect(atras.atenderAtras(0)).toBe(true); // aviso
-      abierta = true;
-      expect(atras.atenderAtras(1)).toBe(true); // cierra la pantalla, no sale
-      expect(atras.atenderAtras(2)).toBe(true); // vuelve a avisar
-    });
+  it.skipIf(!hayJavac)('MainActivity + ControlAtras en JVM con stubs de androidx/Capacitor (scripts/android-a1/atras-jvm)', () => {
+    const r = spawnSync('bash', ['scripts/android-a1/atras-jvm/ejecutar.sh'], { encoding: 'utf8' });
+    expect(r.stdout).toContain('Resultado: todo OK');
+    expect(r.status).toBe(0);
   });
 });
 
-// ---------- Importación con poco espacio: transacción IndexedDB simulada ----------
+describe('Atrás nativo (A1-03): decisión en la herramienta', () => {
+  beforeEach(() => atras.reiniciarAtras());
 
-type Fase = 'colgada' | 'sin_espacio_al_confirmar' | 'sin_espacio_en_put' | 'confirmandose' | 'ok';
+  /** Modelo de App.tsx (vista en referencia) y Alta.tsx (paso en referencia, cancelación una sola vez). */
+  function montar(paso: number, conCancelar: boolean) {
+    const app = { alta: true, tab: 'vehiculo', restaurando: false };
+    const alta = { paso, cancelada: false };
+    const avisos: string[] = [];
+    atras.alPedirSalida(() => avisos.push('Pulsa Atrás otra vez para salir'));
+    atras.registrarAtras({
+      current: () => {
+        if (app.restaurando) {
+          app.restaurando = false;
+          return true;
+        }
+        if (app.alta) {
+          app.alta = false;
+          return true;
+        }
+        if (app.tab !== 'inicio') {
+          app.tab = 'inicio';
+          return true;
+        }
+        return false;
+      },
+    });
+    const quitarAlta = atras.registrarAtras({
+      current: () => {
+        if (alta.paso > 0) {
+          alta.paso -= 1;
+          return true;
+        }
+        if (conCancelar && !alta.cancelada) {
+          alta.cancelada = true;
+          app.alta = false;
+          return true;
+        }
+        return false;
+      },
+    });
+    return { app, alta, avisos, quitarAlta };
+  }
 
-function bdFalsa(fase: Fase, registro: { abortos: number; escritos: unknown[] }) {
-  const quota = new DOMException('The serialized value is too large / disk is full', 'QuotaExceededError');
-  return {
+  it('paso 4 → 3 → 2 → 1 → cancelar → Inicio → aviso → salir', () => {
+    const m = montar(3, true);
+    const t0 = 1_000;
+    expect(atras.atenderAtras(t0)).toBe(true);
+    expect(m.alta.paso).toBe(2); // paso 4 → 3
+    atras.atenderAtras(t0);
+    atras.atenderAtras(t0);
+    expect(m.alta.paso).toBe(0);
+    expect(atras.atenderAtras(t0)).toBe(true);
+    expect(m.app.alta).toBe(false);
+    // Repetido mientras el alta se desmonta (aún registrada): no vuelve a cancelar, lo atiende la app.
+    expect(atras.atenderAtras(t0)).toBe(true);
+    expect(m.app.tab).toBe('inicio');
+    m.quitarAlta();
+    expect(m.avisos).toEqual([]);
+    expect(atras.atenderAtras(t0)).toBe(true);
+    expect(m.avisos).toHaveLength(1);
+    expect(atras.atenderAtras(t0 + atras.PLAZO_SALIDA_MS - 1)).toBe(false);
+  });
+
+  it('alta inicial (sin Cancelar): en el paso 1 avisa; el segundo Atrás dentro del plazo sale, fuera del plazo vuelve a avisar', () => {
+    const m = montar(0, false);
+    m.app.alta = false; // primera vez: la app no tiene alta que cerrar (sin vehículo)
+    m.app.tab = 'inicio';
+    expect(atras.atenderAtras(100)).toBe(true);
+    expect(atras.atenderAtras(100 + atras.PLAZO_SALIDA_MS)).toBe(true); // justo al vencer: avisa de nuevo
+    expect(m.avisos).toHaveLength(2);
+    expect(atras.atenderAtras(100 + atras.PLAZO_SALIDA_MS + 1)).toBe(false);
+  });
+
+  it('un reloj que retrocede no deja salir sin aviso', () => {
+    const m = montar(0, false);
+    m.app.alta = false;
+    m.app.tab = 'inicio';
+    expect(atras.atenderAtras(10_000)).toBe(true);
+    expect(atras.atenderAtras(1_000)).toBe(true); // ahora < armado - plazo: se vuelve a avisar
+    expect(m.avisos).toHaveLength(2);
+  });
+
+  it('navegar (o ir a segundo plano) desarma la salida pendiente', () => {
+    const m = montar(0, false);
+    m.app.alta = false;
+    m.app.tab = 'inicio';
+    expect(atras.atenderAtras(0)).toBe(true);
+    atras.desarmarSalida(); // App.tsx lo hace al cambiar de pantalla; atras.ts al ocultarse la página
+    expect(atras.atenderAtras(1)).toBe(true);
+    expect(m.avisos).toHaveLength(2);
+  });
+
+  it('durante una importación (o sin confirmar) el Atrás se retiene con aviso y no navega', () => {
+    const m = montar(3, true);
+    const avisos: string[] = [];
+    let ocupado = true;
+    atras.fijarBloqueo(() => (ocupado ? 'Espera a que termine la importación de la copia' : null), (t) => avisos.push(t));
+    expect(atras.atenderAtras(0)).toBe(true);
+    expect(atras.atenderAtras(1)).toBe(true);
+    expect(m.alta.paso).toBe(3);
+    expect(avisos).toEqual(['Espera a que termine la importación de la copia', 'Espera a que termine la importación de la copia']);
+    ocupado = false;
+    expect(atras.atenderAtras(2)).toBe(true);
+    expect(m.alta.paso).toBe(2);
+  });
+
+  it('un manejador que falla retiene el Atrás (nunca sale por un error)', () => {
+    atras.registrarAtras({
+      current: () => {
+        throw new Error('fallo');
+      },
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(atras.atenderAtras(0)).toBe(true);
+    expect(atras.atenderAtras(1)).toBe(true);
+    err.mockRestore();
+  });
+});
+
+// ---------- Escritura de la importación: transacción IndexedDB controlable ----------
+
+type ModoAbort = 'normal' | 'silencioso' | 'lanza';
+interface TxFalsa {
+  error: DOMException | null;
+  oncomplete?: () => void;
+  onabort?: () => void;
+  onerror?: (ev: unknown) => void;
+  abortos: number;
+  escritos: unknown[];
+  completar(): void;
+  abortarCon(e: DOMException): void;
+  errorDePeticion(e: DOMException): void;
+}
+const quota = () => new DOMException('disk is full (simulado)', 'QuotaExceededError');
+
+function almacenFalso(modoAbort: ModoAbort = 'normal') {
+  let t: TxFalsa | null = null;
+  const bd = {
     transaction() {
-      let estado: 'activa' | 'confirmandose' | 'terminada' = fase === 'confirmandose' ? 'confirmandose' : 'activa';
-      const t: Record<string, unknown> & { error: DOMException | null } = {
+      const tx: TxFalsa = {
         error: null,
-        objectStore: () => ({
-          put: (r: unknown) => {
-            registro.escritos.push(r);
-            const req = { error: null as DOMException | null };
-            if (fase === 'sin_espacio_en_put') {
-              req.error = quota;
-              queueMicrotask(() => {
-                (t.onerror as ((ev: unknown) => void) | undefined)?.({ target: req });
-                t.error = quota;
-                (t.onabort as (() => void) | undefined)?.();
-              });
-            }
-            return req;
-          },
-        }),
-        abort: () => {
-          if (estado !== 'activa') throw new DOMException('The transaction has finished.', 'InvalidStateError');
-          estado = 'terminada';
-          registro.abortos++;
-          registro.escritos.length = 0;
-          queueMicrotask(() => (t.onabort as (() => void) | undefined)?.());
+        abortos: 0,
+        escritos: [],
+        completar: () => tx.oncomplete?.(),
+        abortarCon: (e) => {
+          tx.error = e;
+          tx.escritos.length = 0;
+          tx.onabort?.();
         },
+        errorDePeticion: (e) => tx.onerror?.({ target: { error: e } }),
       };
-      if (fase === 'sin_espacio_al_confirmar') {
-        setTimeout(() => {
-          t.error = quota;
-          registro.escritos.length = 0;
-          (t.onabort as (() => void) | undefined)?.();
-        }, 10);
-      }
-      if (fase === 'ok') setTimeout(() => (t.oncomplete as () => void)(), 10);
-      return t;
+      Object.assign(tx, {
+        objectStore: () => ({ put: (r: unknown) => (tx.escritos.push(r), {}) }),
+        abort: () => {
+          if (modoAbort === 'lanza') throw new DOMException('The transaction is finishing.', 'InvalidStateError');
+          tx.abortos++;
+          if (modoAbort === 'normal') queueMicrotask(() => tx.abortarCon(new DOMException('aborted', 'AbortError')));
+        },
+      });
+      t = tx;
+      return tx;
     },
   };
-}
-
-function almacenFalso(fase: Fase) {
-  const registro = { abortos: 0, escritos: [] as unknown[] };
   const Clase = almacen.AlmacenIndexedDB as unknown as new (bd: unknown) => almacen.AlmacenIndexedDB;
-  return { a: new Clase(bdFalsa(fase, registro)), registro };
+  return { a: new Clase(bd), tx: () => t! };
 }
 
 const LOTE: almacen.Escritura[] = [{ coleccion: 'vehiculos', registro: { id: 'v1' } }];
-const PLAZO = almacen.PLAZO_LOTE_MS ?? 30_000;
-
-/** Ejecuta `guardarLote` y avanza el reloj falso; devuelve cómo terminó (o 'pendiente' si no terminó). */
+const PLAZO = 1_000;
 type Estado = { ok: true } | { error: unknown } | 'pendiente';
-async function resultadoTras(p: Promise<void>, ms: number): Promise<Estado> {
-  let estado = 'pendiente' as Estado;
-  p.then(
-    () => (estado = { ok: true }),
-    (error: unknown) => (estado = { error }),
-  );
-  await vi.advanceTimersByTimeAsync(ms);
-  return estado;
-}
 
-describe('importación con almacenamiento insuficiente: siempre hay respuesta', () => {
+function seguir(p: Promise<void>) {
+  const s = { estado: 'pendiente' as Estado };
+  p.then(
+    () => (s.estado = { ok: true }),
+    (error: unknown) => (s.estado = { error }),
+  );
+  return s;
+}
+const motivo = (e: Estado) => ((e as { error: almacen.ErrorAlmacen }).error as almacen.ErrorAlmacen).motivo;
+
+describe('guardarLote: siempre termina, y solo afirma lo que IndexedDB confirmó', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('una transacción que nunca termina se aborta al vencer el plazo y no escribe nada', async () => {
-    const { a, registro } = almacenFalso('colgada');
-    const r = await resultadoTras(a.guardarLote(LOTE), PLAZO + 1);
-    expect(r).not.toBe('pendiente');
-    const error = (r as { error: unknown }).error;
-    expect(error).toBeInstanceOf(almacen.ErrorAlmacen);
-    expect((error as almacen.ErrorAlmacen).motivo).toBe('plazo');
-    expect((error as Error).message).toMatch(/No se importó nada/);
-    expect(registro.abortos).toBe(1);
-    expect(registro.escritos).toEqual([]);
+  it('colgada: al vencer el plazo pide abort, pero «nada escrito» se afirma recién con el evento abort', async () => {
+    const { a, tx } = almacenFalso('normal');
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    await vi.advanceTimersByTimeAsync(PLAZO - 1);
+    expect(s.estado).toBe('pendiente');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tx().abortos).toBe(1);
+    expect(motivo(s.estado)).toBe('plazo');
+    expect(((s.estado as { error: Error }).error).message).toMatch(/no terminó de guardar la copia a tiempo.*No se importó nada/);
+    // Un plazo vencido no se presenta como falta de espacio confirmada.
+    expect(((s.estado as { error: Error }).error).message).not.toMatch(/No hay espacio/);
   });
 
-  it('sin espacio al confirmar: mensaje en español, nada escrito', async () => {
-    const { a, registro } = almacenFalso('sin_espacio_al_confirmar');
-    const r = await resultadoTras(a.guardarLote(LOTE), 50);
-    const error = (r as { error: unknown }).error as almacen.ErrorAlmacen;
-    expect(error).toBeInstanceOf(almacen.ErrorAlmacen);
-    expect(error.motivo).toBe('sin_espacio');
-    expect(error.message).toBe(almacen.MENSAJE_SIN_ESPACIO);
-    expect(error.message).not.toMatch(/quota|disk|serialized/i);
-    expect(registro.escritos).toEqual([]);
+  it('abort pedido pero sin evento abort: no afirma rollback; queda incierto y el evento tardío llega por «desenlace»', async () => {
+    const { a, tx } = almacenFalso('silencioso');
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    await vi.advanceTimersByTimeAsync(PLAZO);
+    expect(tx().abortos).toBe(1);
+    expect(s.estado).toBe('pendiente');
+    await vi.advanceTimersByTimeAsync(PLAZO);
+    expect(motivo(s.estado)).toBe('incierto');
+    const err = (s.estado as { error: almacen.ErrorAlmacen }).error;
+    expect(err.message).not.toMatch(/No se importó nada/);
+    tx().abortarCon(new DOMException('aborted', 'AbortError'));
+    await expect(err.desenlace).resolves.toBe('abortada');
   });
 
-  it('sin espacio en la escritura (error de la petición y luego abort): un solo rechazo, en español', async () => {
-    const { a } = almacenFalso('sin_espacio_en_put');
-    const r = await resultadoTras(a.guardarLote(LOTE), 50);
-    expect(((r as { error: unknown }).error as almacen.ErrorAlmacen).motivo).toBe('sin_espacio');
+  it('commit tardío: abort imposible (ya confirmándose) → incierto; luego complete → desenlace «confirmada»', async () => {
+    const { a, tx } = almacenFalso('lanza');
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    await vi.advanceTimersByTimeAsync(2 * PLAZO);
+    expect(motivo(s.estado)).toBe('incierto');
+    tx().completar();
+    await expect((s.estado as { error: almacen.ErrorAlmacen }).error.desenlace).resolves.toBe('confirmada');
   });
 
-  it('si ya se estaba confirmando, no se puede abortar: se espera otro plazo y se informa que es incierto', async () => {
-    const { a, registro } = almacenFalso('confirmandose');
-    const p = a.guardarLote(LOTE);
-    expect(await resultadoTras(p, PLAZO + 1)).toBe('pendiente');
-    const r = await resultadoTras(p, PLAZO);
-    const error = (r as { error: unknown }).error as almacen.ErrorAlmacen;
-    expect(error.motivo).toBe('incierto');
-    expect(error.message).toMatch(/nunca a medias/);
-    expect(registro.abortos).toBe(0);
+  it('commit justo antes del segundo plazo: se resuelve como escrito (sin incierto)', async () => {
+    const { a, tx } = almacenFalso('lanza');
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    await vi.advanceTimersByTimeAsync(PLAZO + 10);
+    tx().completar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.estado).toEqual({ ok: true });
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('una importación normal termina bien y no deja el reloj vivo', async () => {
-    const { a } = almacenFalso('ok');
-    expect(await resultadoTras(a.guardarLote(LOTE), 50)).toEqual({ ok: true });
+  it('sin espacio al confirmar (abort con QuotaExceededError): mensaje en español, nada escrito', async () => {
+    const { a, tx } = almacenFalso();
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    tx().abortarCon(quota());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(motivo(s.estado)).toBe('sin_espacio');
+    expect(((s.estado as { error: Error }).error).message).toBe(almacen.MENSAJE_SIN_ESPACIO);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('error de petición: solo se guarda la causa; el desenlace espera el evento abort', async () => {
+    const { a, tx } = almacenFalso();
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    tx().errorDePeticion(quota());
+    await vi.advanceTimersByTimeAsync(PLAZO - 1);
+    expect(s.estado).toBe('pendiente');
+    tx().abortarCon(new DOMException('aborted', 'AbortError'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(motivo(s.estado)).toBe('sin_espacio');
+  });
+
+  it('error de petición sin evento abort posterior: incierto (no se afirma «nada escrito»)', async () => {
+    const { a, tx } = almacenFalso();
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    tx().errorDePeticion(quota());
+    await vi.advanceTimersByTimeAsync(PLAZO);
+    expect(motivo(s.estado)).toBe('incierto');
+  });
+
+  it('AbortError de las peticiones pendientes no se toma como causa', async () => {
+    const { a, tx } = almacenFalso();
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    tx().errorDePeticion(new DOMException('aborted', 'AbortError'));
+    tx().abortarCon(quota());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(motivo(s.estado)).toBe('sin_espacio');
+  });
+
+  it('normal: complete resuelve y no deja relojes vivos', async () => {
+    const { a, tx } = almacenFalso();
+    const s = seguir(a.guardarLote(LOTE, PLAZO));
+    tx().completar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.estado).toEqual({ ok: true });
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('reconoce la falta de espacio por nombre, código heredado o mensaje', () => {
-    expect(almacen.esSinEspacio(new DOMException('x', 'QuotaExceededError'))).toBe(true);
+    expect(almacen.esSinEspacio(quota())).toBe(true);
     expect(almacen.esSinEspacio({ code: 22 })).toBe(true);
-    expect(almacen.esSinEspacio(new Error('Encountered full disk while opening backing store'))).toBe(false);
     expect(almacen.esSinEspacio(new Error('disk is full'))).toBe(true);
     expect(almacen.esSinEspacio(new DOMException('x', 'AbortError'))).toBe(false);
     expect(almacen.esSinEspacio(null)).toBe(false);
+  });
+});
+
+describe('AlmacenExclusivo: sin escrituras mientras la importación está ocupada', () => {
+  it('rechaza guardar, borrar, borrarTodo y guardarLote; lee normalmente; el interno sigue disponible', async () => {
+    const interno = new almacen.AlmacenMemoria();
+    await interno.guardar('vehiculos', { id: 'v0' });
+    let ocupado = true;
+    const a = new almacen.AlmacenExclusivo(interno, () => ocupado);
+    await expect(a.guardar('cargas', { id: 'c1' })).rejects.toMatchObject({ motivo: 'ocupado' });
+    await expect(a.borrar('vehiculos', 'v0')).rejects.toMatchObject({ motivo: 'ocupado' });
+    await expect(a.borrarTodo()).rejects.toMatchObject({ motivo: 'ocupado' });
+    await expect(a.guardarLote([{ coleccion: 'cargas', registro: { id: 'c1' } }])).rejects.toMatchObject({ motivo: 'ocupado' });
+    expect(await a.listar('vehiculos')).toEqual([{ id: 'v0' }]);
+    expect(await interno.listar('cargas')).toEqual([]);
+    ocupado = false;
+    await a.guardar('cargas', { id: 'c1' });
+    expect(await interno.listar('cargas')).toEqual([{ id: 'c1' }]);
   });
 });

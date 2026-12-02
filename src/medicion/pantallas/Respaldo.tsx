@@ -1,39 +1,37 @@
 /**
- * Importar una copia de seguridad: TODO O NADA (D-2). Se usa en el historial y, antes del alta, en
- * «Restaurar una copia de seguridad». La validación y la escritura atómica están en `repositorio.ts`;
- * la secuencia y los mensajes, en `importacion.ts`. Mientras se importa se muestra «Importando…» y no se
- * admite otra importación; cada resultado se vuelve a anunciar aunque el texto se repita.
+ * Importar una copia de seguridad: TODO O NADA (D-2). Se usa en el historial, antes del alta en «Restaurar
+ * una copia de seguridad» y en el panel de importación de la app. La validación y la escritura atómica están
+ * en `repositorio.ts`; la secuencia, los plazos, el bloqueo y los mensajes, en `importacion.ts`. Este
+ * componente solo muestra el estado del controlador único: cambiar de pantalla no pierde ni el bloqueo ni
+ * el resultado, y cada resultado se vuelve a anunciar aunque el texto se repita.
  */
-import { useRef, useState } from 'react';
-import { importarArchivo, importarRespaldo, type ResultadoImportacion } from '../importacion';
-import type { Respaldo } from '../repositorio';
+import { useSyncExternalStore } from 'react';
+import { AlmacenExclusivo, type Almacen } from '../almacen';
+import { importacion, type Etapa } from '../importacion';
 import { useCtx } from '../ui';
+
+const ETAPAS: Record<Etapa, string> = {
+  lectura: 'Leyendo el archivo…',
+  preparacion: 'Revisando la copia…',
+  escritura: 'Guardando la copia…',
+  recarga: 'Actualizando la pantalla…',
+  reconciliacion: 'Comprobando la importación anterior…',
+};
+
+/** La importación escribe por el almacén interno: el exclusivo rechaza escrituras mientras está ocupada. */
+export function almacenDeImportacion(a: Almacen): Almacen {
+  return a instanceof AlmacenExclusivo ? a.interno : a;
+}
+
+export function usarImportacion() {
+  return useSyncExternalStore(importacion.suscribir, importacion.obtener, importacion.obtener);
+}
 
 export function ImportarCopia({ principal = false }: { principal?: boolean }) {
   const { a, recargar } = useCtx();
-  const [resultado, setResultado] = useState<{ texto: string; n: number } | null>(null);
-  const [pendiente, setPendiente] = useState<{ respaldo: Respaldo; conflictos: string[] } | null>(null);
-  const [ocupado, setOcupado] = useState(false);
-  const enCurso = useRef(false);
-  const intentos = useRef(0);
-
-  const ejecutar = async (op: () => Promise<ResultadoImportacion>) => {
-    if (enCurso.current) return;
-    enCurso.current = true;
-    setOcupado(true);
-    setResultado(null);
-    let r: ResultadoImportacion;
-    try {
-      r = await op();
-    } catch {
-      r = { tipo: 'error', texto: 'No se pudo importar; no se escribió nada.' };
-    } finally {
-      enCurso.current = false;
-      setOcupado(false);
-    }
-    setPendiente(r.tipo === 'conflictos' ? { respaldo: r.respaldo, conflictos: r.conflictos } : null);
-    setResultado({ texto: r.texto, n: ++intentos.current });
-  };
+  const e = usarImportacion();
+  const crudo = almacenDeImportacion(a);
+  const ocupado = e.fase === 'en_curso' || e.fase === 'incierto';
 
   return (
     <>
@@ -44,27 +42,41 @@ export function ImportarCopia({ principal = false }: { principal?: boolean }) {
           accept="application/json,.json"
           data-respaldo-importar
           disabled={ocupado}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
+          onChange={(ev) => {
+            const f = ev.target.files?.[0];
+            ev.target.value = '';
             if (!f) return;
-            void ejecutar(() => importarArchivo(a, () => f.text(), recargar));
+            void importacion.importarArchivo(crudo, () => f.text(), recargar);
           }}
         />
       </label>
-      {ocupado ? (
-        <p className="m-info" role="status" data-importando>
-          Importando la copia… no cierres la herramienta.
-        </p>
-      ) : resultado ? (
-        <p key={resultado.n} className="m-info" role="status" data-resultado-importar>
-          {resultado.texto}
+      {e.fase === 'en_curso' ? (
+        <p className="m-info" role="status" data-importando={e.etapa}>
+          {ETAPAS[e.etapa]} No cierres la herramienta.
         </p>
       ) : null}
-      {pendiente && !ocupado ? (
+      {e.fase === 'incierto' ? (
+        <div className="m-confirmar" data-importacion-incierta>
+          <p className="m-aviso" role="alert">
+            {e.texto}
+          </p>
+          <button type="button" className="m-btn m-btn-sec" data-importacion-comprobar onClick={() => void importacion.comprobar(crudo)}>
+            Comprobar de nuevo
+          </button>
+        </div>
+      ) : null}
+      {e.fase === 'libre' && e.resultado && !e.resultado.reapertura ? (
+        <p key={e.resultado.n} className="m-info" role="status" data-resultado-importar={e.resultado.tipo}>
+          {e.resultado.texto}
+        </p>
+      ) : null}
+      {e.fase === 'conflictos' ? (
         <div className="m-confirmar" data-conflictos>
+          <p className="m-info" role="status" data-resultado-importar="conflictos">
+            {e.texto}
+          </p>
           <ul className="m-avisos">
-            {pendiente.conflictos.map((c) => (
+            {e.conflictos.map((c) => (
               <li key={c} className="m-aviso">
                 {c}
               </li>
@@ -72,17 +84,10 @@ export function ImportarCopia({ principal = false }: { principal?: boolean }) {
           </ul>
           <p className="m-nota">Los presupuestos sellados nunca se reemplazan. Para lo demás puedes quedarte con lo de este teléfono (no importar) o tomar lo editado más recientemente.</p>
           <div className="m-fila m-envolver">
-            <button type="button" className="m-btn m-btn-sec" data-importar-recientes onClick={() => void ejecutar(() => importarRespaldo(a, pendiente.respaldo, true, recargar))}>
+            <button type="button" className="m-btn m-btn-sec" data-importar-recientes onClick={() => void importacion.tomarMasRecientes(crudo, recargar)}>
               Importar tomando lo más reciente
             </button>
-            <button
-              type="button"
-              className="m-btn"
-              onClick={() => {
-                setPendiente(null);
-                setResultado({ texto: 'Importación cancelada: no se escribió nada.', n: ++intentos.current });
-              }}
-            >
+            <button type="button" className="m-btn" onClick={() => importacion.cancelarConflictos()}>
               Cancelar
             </button>
           </div>

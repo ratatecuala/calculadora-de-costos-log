@@ -13,7 +13,7 @@
 | Capacitor 8 | `capacitor.config.ts`, `package.json` | Versiones exactas: core, android y cli 8.6.2; filesystem 8.1.5; share 8.0.3. `appId` `app.medicion.privada`, contenido desde `dist-medicion`. |
 | Proyecto Android | `android/` | minSdk **33** (Android 13), target y compile 36. **Sin permiso INTERNET**. `allowBackup=false` y reglas que excluyen todo de la copia en la nube y de la transferencia entre equipos. |
 | Exportar copias | `src/medicion/plataforma.ts`, `ui.tsx` | En el teléfono, la copia JSON se guarda en `Documentos/Medición/` y se abre el menú Compartir; si el sistema no deja escribir en Documentos, se usa un archivo temporal de la app y Compartir, sin pedir permisos. Aviso en pantalla, nunca `alert()`. |
-| Botón Atrás | `MainActivity.java`, `src/medicion/atras.ts`, `App.tsx`, `pantallas/Alta.tsx` | `MainActivity` intercepta cada Atrás y consulta `window.medicionAtras()`: retrocede un paso del alta, cierra restaurar, vuelve a Inicio; en Inicio avisa y un segundo Atrás en 4 s sale. Ver §7. |
+| Botón Atrás | `MainActivity.java`, `ControlAtras.java`, `src/medicion/atras.ts`, `App.tsx`, `pantallas/Alta.tsx` | `MainActivity` intercepta cada Atrás y consulta `window.medicionAtras()`: retrocede un paso del alta, cierra restaurar, vuelve a Inicio; en Inicio avisa y un segundo Atrás en 4 s sale. Ver §7. |
 | Service worker | `src/medicion/main.tsx` | No se registra dentro de la app nativa. |
 | Ensayo A-89 | `src/ensayo-android/a89.ts`, `medicion/ensayo-a89.*`, `vite.medicion.config.ts` | Página de ensayo, solo con `VITE_ENSAYO_A89=1`, que ejecuta el motor A-89 congelado (#65) **dentro del WebView** y cuenta cálculos y escrituras. |
 | Aceptación | `scripts/android-a1/` | `compilar.mjs` (APK + huellas), `conectar.mjs` (enlace adb al WebView), `adaptador-webview.mjs` y `adaptador-host.mjs` (para `aceptar.py`), `verificar-bases.mjs` (cotejo con #57 y #65). |
@@ -119,11 +119,53 @@ Cámara, OCR, GPS, mapas, Supabase, cuentas, firma de publicación, Play Store y
 
 ## 7. Correcciones posteriores a las APK aprobadas (01-12-2026)
 
-Encargo del propietario: corregir dos hallazgos de Codex en una rama independiente, sin modificar `1a4ea72` ni las APK, el motor económico, los históricos ni las fórmulas. No incluye Modo Ruta ni dependencias nuevas, y no se compila todavía.
+Encargo del propietario: corregir dos hallazgos de Codex en una rama independiente (`claude/project-thread-n0vi8z`), sin modificar `1a4ea72` ni las APK, el motor económico, los históricos ni las fórmulas. No incluye Modo Ruta ni dependencias nuevas, y no se compila. La primera entrega (`e8f6db3`) recibió la [auditoría de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7331924176); esta sección describe el estado después de resolverla.
 
-| Hallazgo | Causa | Corrección | Pruebas |
-|---|---|---|---|
-| Atrás nativo no retrocede del paso 4 al 3 del alta | Capacitor 8 sin el plugin App no atiende el Atrás. La guardia de historial de `atras.ts` nunca recibía `popstate` y Android cerraba la app desde cualquier paso. | `MainActivity` registra un `OnBackPressedCallback` que evalúa `window.medicionAtras()`; solo un `true` retiene el Atrás. `atras.ts` ya no usa historial. El alta lee el paso vigente de una referencia, así que dos Atrás seguidos retroceden dos pasos. | `tests/medicion-a1-atras-respaldo.test.ts`, `scripts/android-a1/atras-importacion.mjs` |
-| Importar respaldo con poco espacio queda sin respuesta visible | `guardarLote` podía no terminar nunca. Si fallaba, mostraba el error del navegador en inglés. La pantalla no indicaba que estaba trabajando y un error repetido no cambiaba nada en pantalla. | `guardarLote` siempre termina. Al vencer el plazo de 30 s aborta la transacción, y IndexedDB garantiza que no se escribió nada. Si ya se estaba confirmando, informa que el resultado es incierto (completo o nada). Los errores llegan traducidos (`ErrorAlmacen`). `importacion.ts` concentra la secuencia: «Importando…», una sola importación a la vez, cada resultado se vuelve a anunciar y nunca dice «no se escribió nada» si ya se escribió. | `tests/medicion-a1-importacion.test.ts`, `tests/medicion-a1-atras-respaldo.test.ts`, `scripts/android-a1/atras-importacion.mjs` |
+### 7.1 Atrás nativo
 
-`verificar-bases.mjs` admite `almacen.ts` y `pantallas/Respaldo.tsx` como correcciones posteriores (lista `CORRECCIONES_A1`); todo lo demás de #57 y #65 sigue cotejado byte a byte. El comportamiento en Android (Atrás físico y por gestos, espacio real agotado) queda **POR VALIDAR** en una compilación nueva, que requiere autorización.
+**Causa (POR CONFIRMAR con los registros de Codex).** Capacitor 8 sin el plugin App no atiende el Atrás. En `1a4ea72` la guardia de historial de `atras.ts` nunca recibía `popstate` y Android cerraba la app desde cualquier paso, también desde el 4.
+
+| Pieza | Comportamiento |
+|---|---|
+| `MainActivity.java` | Registra un `OnBackPressedCallback` en el despachador de androidx. Recibe el botón, el gesto y el gesto predictivo. Cuando hay que salir, se deshabilita un instante y deja actuar a Android. Al volver a primer plano (`onResume`) se rearma. |
+| `ControlAtras.java` (sin Android, probado en JVM) | Evalúa `window.medicionAtras()`. Con «atendido» no hace nada más. Con «salir» (segundo Atrás en Inicio) o «ausente» (la página todavía carga) actúa Android. Un «error» o una respuesta nula se retiene una vez, y un segundo error seguido deja salir. Las pulsaciones rápidas se responden en orden, con una sola salida. |
+| `atras.ts` | Último manejador montado primero. Durante una importación en curso o sin confirmar, retiene el Atrás con un aviso. Un manejador que falla retiene el Atrás. La salida se arma por 4 s con reloj monotónico, y se desarma al cambiar de pantalla o pasar a segundo plano. |
+| `App.tsx`, `Alta.tsx` | La vista y el paso se leen de referencias que el manejador actualiza, así que varios Atrás antes de volver a pintar avanzan en orden. El alta cancela una sola vez y el siguiente Atrás lo atiende la app. |
+
+### 7.2 Importación de respaldo con poco espacio
+
+**Causa.** `guardarLote` podía no terminar nunca. Cuando fallaba, mostraba el error crudo en inglés. Ninguna etapa anterior ni posterior tenía plazo.
+
+| Etapa (`importacion.ts`) | Plazo | Si vence o falla |
+|---|---|---|
+| Lectura del archivo | 20 s | Se abandona. No hubo escritura: «No se importó nada». |
+| Preparación (validación, sellos y lecturas previas) | 30 s | Se abandona, y una **guardia** impide que la operación abandonada entre después a escribir. «No se importó nada». |
+| Escritura (una transacción) | 30 s + 30 s | Al vencer se pide `abort()`. **El reloj no decide el desenlace:** «escrito» solo con `complete`, «nada escrito» solo con `abort` (y, si la causa es `QuotaExceededError`, «sin espacio»). Un error de petición se guarda como causa. Sin evento final, el estado es **incierto**, y el evento tardío se atiende cuando llega. |
+| Recarga de pantalla | 15 s | La copia ya está escrita: se dice así y se sugiere reabrir. |
+| Reconciliación | 15 s | Sigue incierto (no se afirma nada). |
+
+- **Antes de escribir** se guarda una marca (`localStorage`) con el resumen de lo que se escribirá: colección, id y huella del contenido, sellos incluidos. Si no cabe, no se escribe nada.
+- **Mientras está ocupada o incierta:**
+  - el controlador es único para toda la app, así que cambiar de pantalla no pierde el bloqueo ni el resultado;
+  - `AlmacenExclusivo` rechaza cualquier otra escritura;
+  - la app muestra solo el panel de importación, sin barra inferior;
+  - no admite otra importación y retiene el Atrás.
+- **Reconciliación:** compara cada registro previsto con lo que hay en el almacén (completa, nada o parcial). En IndexedDB, esas lecturas esperan a que termine la escritura pendiente. Se puede pedir con «Comprobar de nuevo». Al **reabrir** la herramienta se hace sola con la marca, y el resultado se muestra en la pantalla de inicio.
+
+### 7.3 Pruebas
+
+| Prueba | Qué cubre | Resultado |
+|---|---|---|
+| `tests/medicion-a1-atras-respaldo.test.ts` (20) | Contrato nativo, decisión JS (bloqueo, errores, desarme, reloj, alta inicial y edición), `guardarLote` (abort confirmado o sin evento, commit tardío, causa de petición) y `AlmacenExclusivo` | Verde (local) |
+| `tests/medicion-a1-importacion.test.ts` (18) | Etapas y plazos, guardia contra escrituras tardías, marca, incierto (reintento bloqueado, commit o abort tardío, comprobar), reapertura (completa, nada o parcial), conflictos | Verde (local) |
+| `scripts/android-a1/atras-jvm/ejecutar.sh` (14) | `MainActivity` + `ControlAtras` compilados contra stubs de androidx y Capacitor: atendido, salir, ausente, error, nulo, pulsaciones en cola, `onResume`, sin WebView | Verde (local; también dentro de vitest si hay `javac`) |
+| `scripts/android-a1/atras-importacion.mjs` (7, Chromium Pixel 7) | App real con nativo simulado: pasos del alta, restaurar, desarme al navegar, sin espacio, colgada, incierto, reapertura | Verde (local) |
+
+**Límites.** Las pruebas JVM usan stubs: modelan el despachador de androidx, no lo ejecutan. Queda **POR VALIDAR** en dispositivos, con una APK nueva que requiere autorización:
+- botones y gestos en API 33 a 36;
+- teclado visible (Android lo cierra con el primer Atrás, antes del callback);
+- carga en frío y reanudación;
+- espacio realmente agotado y presión de memoria en el perfil de bajos recursos;
+- selector de archivos real (SAF).
+
+`verificar-bases.mjs` mantiene el cotejo original con #57 y #65 y agrega una **lista exacta** contra `1a4ea72`: cada archivo agregado, modificado o eliminado debe figurar con su blob exacto, y no se admite ningún otro cambio.

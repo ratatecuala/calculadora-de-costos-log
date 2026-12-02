@@ -117,70 +117,95 @@ export class AlmacenIndexedDB implements Almacen {
     for (const c of COLECCIONES) await this.tx(c, 'readwrite', (s) => s.clear());
   }
   /**
-   * Una sola transacción `readwrite` sobre todas las colecciones afectadas: si una escritura falla, se aborta
-   * entera. La promesa SIEMPRE termina (hallazgo de Codex: con poco espacio la importación podía quedar sin
-   * respuesta): si la transacción no termina en `plazoMs`, se aborta (IndexedDB garantiza que no se escribió
-   * nada); si ya estaba confirmándose y no se puede abortar, se espera otro plazo y se informa que el
-   * resultado es incierto. Los errores llegan como `ErrorAlmacen`, con un mensaje para la persona.
+   * Una sola transacción `readwrite` sobre todas las colecciones afectadas: todo o nada.
+   *
+   * La promesa siempre termina (hallazgo de Codex: con poco espacio podía quedar sin respuesta), pero solo
+   * afirma un desenlace que IndexedDB confirmó con un evento final:
+   * - `complete` → se resuelve (escrito);
+   * - `abort` → se rechaza con `ErrorAlmacen` 'sin_espacio' | 'plazo' | 'otro' (no se escribió nada);
+   * - sin evento final a tiempo → se rechaza con 'incierto'. Su `desenlace` se resuelve cuando llegue el
+   *   evento tardío; mientras tanto, quien llama debe reconciliar leyendo el almacén (`importacion.ts`).
+   * Un error de petición (`error`) solo se guarda como causa: el desenlace lo decide `abort`.
+   * Al vencer `plazoMs` se pide `abort()`, pero el rollback se afirma recién con el evento `abort`.
    */
   guardarLote(escrituras: Escritura[], plazoMs: number = PLAZO_LOTE_MS): Promise<void> {
     if (!escrituras.length) return Promise.resolve();
     const cols = [...new Set(escrituras.map((e) => e.coleccion))];
     return new Promise((resolve, reject) => {
-      let terminado = false;
+      let estado: 'pendiente' | 'resuelta' | 'incierta' = 'pendiente';
+      let causa: unknown = null;
+      let porPlazo = false;
       let reloj: ReturnType<typeof setTimeout> | undefined;
-      const terminar = (fn: () => void) => {
-        if (terminado) return;
-        terminado = true;
+      let resolverDesenlace: (d: Desenlace) => void = () => {};
+      const desenlace = new Promise<Desenlace>((r) => (resolverDesenlace = r));
+      const programar = (fn: () => void) => {
         if (reloj !== undefined) clearTimeout(reloj);
-        fn();
+        reloj = setTimeout(fn, plazoMs);
       };
-      const fallar = (err: unknown) => terminar(() => reject(errorDeImportacion(err)));
+      const incierto = () => {
+        if (estado !== 'pendiente') return;
+        estado = 'incierta';
+        reject(new ErrorAlmacen(MENSAJE_INCIERTO, 'incierto', causa, desenlace));
+      };
+      const final = (d: Desenlace, err: unknown) => {
+        if (reloj !== undefined) clearTimeout(reloj);
+        if (estado === 'incierta') {
+          resolverDesenlace(d);
+          return;
+        }
+        if (estado !== 'pendiente') return;
+        estado = 'resuelta';
+        resolverDesenlace(d);
+        if (d === 'confirmada') resolve();
+        else reject(errorAbortada(err, causa, porPlazo));
+      };
       let t: IDBTransaction;
       try {
         t = this.bd.transaction(cols, 'readwrite');
       } catch (err) {
-        fallar(err);
+        // No llegó a existir la transacción: no se escribió nada.
+        estado = 'resuelta';
+        reject(errorAbortada(err, null, false));
         return;
       }
-      t.oncomplete = () => terminar(resolve);
+      t.oncomplete = () => final('confirmada', null);
+      t.onabort = () => final('abortada', t.error);
       t.onerror = (ev) => {
-        const err = (ev?.target as IDBRequest | null)?.error ?? t.error;
-        // Al abortarse, cada petición pendiente avisa con AbortError; la causa real llega en `onabort` (t.error).
-        if ((err as { name?: unknown } | null)?.name === 'AbortError') return;
-        fallar(err);
+        const err = (ev?.target as IDBRequest | null)?.error ?? null;
+        if (causa === null && (err as { name?: unknown } | null)?.name !== 'AbortError') causa = err;
+        // El evento `abort` debería seguir; si no llega a tiempo, el resultado queda incierto.
+        programar(incierto);
       };
-      t.onabort = () => fallar(t.error);
-      reloj = setTimeout(() => {
-        if (terminado) return;
+      programar(() => {
+        if (estado !== 'pendiente') return;
         try {
           t.abort();
+          porPlazo = true;
         } catch {
-          // Ya se estaba confirmando: no se puede deshacer. Se espera otro plazo antes de declarar incertidumbre.
-          reloj = setTimeout(() => terminar(() => reject(new ErrorAlmacen(MENSAJE_INCIERTO, 'incierto'))), plazoMs);
-          return;
+          // Ya se estaba confirmando: no se puede deshacer; se espera su evento final.
         }
-        // Abortada antes de confirmarse: IndexedDB no escribió nada.
-        terminar(() => reject(new ErrorAlmacen(MENSAJE_PLAZO, 'plazo')));
-      }, plazoMs);
+        programar(incierto);
+      });
       try {
         for (const e of escrituras) t.objectStore(e.coleccion).put(e.registro);
       } catch (err) {
+        causa = err;
         try {
           t.abort();
         } catch {
-          /* ya abortada */
+          /* ya terminada */
         }
-        fallar(err);
+        programar(incierto);
       }
     });
   }
 }
 
-/** Plazo para que una importación termine antes de abortarla (con poco espacio, Android puede no responder). */
+/** Plazo de cada espera de la escritura de una importación (con poco espacio, Android puede no responder). */
 export const PLAZO_LOTE_MS = 30_000;
 
-export type MotivoErrorAlmacen = 'sin_espacio' | 'plazo' | 'incierto' | 'otro';
+export type Desenlace = 'confirmada' | 'abortada';
+export type MotivoErrorAlmacen = 'sin_espacio' | 'plazo' | 'incierto' | 'ocupado' | 'otro';
 
 /** Error del almacenamiento local con un mensaje en español para la persona y la causa técnica aparte. */
 export class ErrorAlmacen extends Error {
@@ -188,6 +213,8 @@ export class ErrorAlmacen extends Error {
     message: string,
     readonly motivo: MotivoErrorAlmacen,
     readonly causa?: unknown,
+    /** Solo con motivo 'incierto': se resuelve si el evento final de IndexedDB llega tarde. */
+    readonly desenlace?: Promise<Desenlace>,
   ) {
     super(message);
     this.name = 'ErrorAlmacen';
@@ -195,9 +222,10 @@ export class ErrorAlmacen extends Error {
 }
 
 export const MENSAJE_SIN_ESPACIO = 'No hay espacio suficiente en este dispositivo para importar la copia. No se importó nada. Libera espacio y vuelve a intentarlo.';
-export const MENSAJE_PLAZO = 'El dispositivo no terminó de guardar la copia a tiempo (puede faltar espacio). No se importó nada. Libera espacio y vuelve a intentarlo.';
-export const MENSAJE_INCIERTO = 'El dispositivo sigue sin confirmar la importación. Cierra y vuelve a abrir la herramienta: la copia quedará completa o no estará (nunca a medias).';
+export const MENSAJE_PLAZO = 'El dispositivo no terminó de guardar la copia a tiempo y la importación se canceló. No se importó nada. Vuelve a intentarlo; si se repite, revisa el espacio libre.';
+export const MENSAJE_INCIERTO = 'El dispositivo todavía no confirma si guardó la copia. Se guarda completa o no se guarda (nunca a medias).';
 export const MENSAJE_FALLO = 'No se pudo guardar la copia en este dispositivo. No se importó nada.';
+export const MENSAJE_OCUPADO = 'Hay una importación de copia en curso: espera a que termine para registrar o cambiar datos.';
 
 /** ¿El error es por falta de espacio? (`QuotaExceededError`, también con el código heredado 22). */
 export function esSinEspacio(err: unknown): boolean {
@@ -206,10 +234,49 @@ export function esSinEspacio(err: unknown): boolean {
   return e.name === 'QuotaExceededError' || e.code === 22 || (typeof e.message === 'string' && /quota|disk is full|no space/i.test(e.message));
 }
 
-function errorDeImportacion(err: unknown): ErrorAlmacen {
+/** Error de una transacción que IndexedDB confirmó como abortada (nada escrito). */
+function errorAbortada(err: unknown, causa: unknown, porPlazo: boolean): ErrorAlmacen {
   if (err instanceof ErrorAlmacen) return err;
-  if (esSinEspacio(err)) return new ErrorAlmacen(MENSAJE_SIN_ESPACIO, 'sin_espacio', err);
-  return new ErrorAlmacen(MENSAJE_FALLO, 'otro', err);
+  if (esSinEspacio(causa) || esSinEspacio(err)) return new ErrorAlmacen(MENSAJE_SIN_ESPACIO, 'sin_espacio', causa ?? err);
+  if (porPlazo) return new ErrorAlmacen(MENSAJE_PLAZO, 'plazo', causa ?? err);
+  return new ErrorAlmacen(MENSAJE_FALLO, 'otro', causa ?? err);
+}
+
+/**
+ * Exclusión a nivel del almacén: mientras `bloqueado()` es verdadero (importación en curso o sin
+ * confirmar), cualquier escritura de la herramienta se rechaza sin tocar los datos. La importación escribe
+ * por `interno`.
+ */
+export class AlmacenExclusivo implements Almacen {
+  constructor(
+    readonly interno: Almacen,
+    private readonly bloqueado: () => boolean,
+  ) {}
+  private revisar(): void {
+    if (this.bloqueado()) throw new ErrorAlmacen(MENSAJE_OCUPADO, 'ocupado');
+  }
+  listar<T>(c: Coleccion): Promise<T[]> {
+    return this.interno.listar<T>(c);
+  }
+  obtener<T>(c: Coleccion, id: string): Promise<T | null> {
+    return this.interno.obtener<T>(c, id);
+  }
+  async guardar<T extends { id: string }>(c: Coleccion, r: T): Promise<void> {
+    this.revisar();
+    return this.interno.guardar(c, r);
+  }
+  async borrar(c: Coleccion, id: string): Promise<void> {
+    this.revisar();
+    return this.interno.borrar(c, id);
+  }
+  async borrarTodo(): Promise<void> {
+    this.revisar();
+    return this.interno.borrarTodo();
+  }
+  async guardarLote(escrituras: Escritura[]): Promise<void> {
+    this.revisar();
+    return this.interno.guardarLote(escrituras);
+  }
 }
 
 /** Pide almacenamiento persistente (el navegador puede negarlo). `null` si no existe la API. */

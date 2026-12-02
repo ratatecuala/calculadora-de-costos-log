@@ -24,15 +24,22 @@ const respaldo = readFileSync(new URL('../ci-medicion/fixtures/antes-de-a92.json
 /** Lo que `MainActivity` hace con cada Atrás (misma expresión que CONSULTA_ATRAS). */
 const ATRAS = "(function(){try{return typeof window.medicionAtras==='function'&&window.medicionAtras()===true;}catch(e){return false;}})()";
 
-/** IndexedDB con fallos a pedido: window.__falloIDB = 'sin_espacio' | 'colgada'. */
+/** IndexedDB con fallos a pedido: window.__falloIDB = 'sin_espacio' | 'colgada' | 'sin_evento'. */
 function inyectar() {
   window.androidBridge = { postMessage() {} };
   const original = IDBDatabase.prototype.transaction;
   IDBDatabase.prototype.transaction = function (cols, modo, ...resto) {
+    if (modo !== 'readwrite' && window.__lecturasColgadas) {
+      // Como en IndexedDB: las lecturas de las mismas colecciones esperan a la escritura pendiente.
+      return { error: null, objectStore: () => ({ get() { return {}; }, getAll() { return {}; } }) };
+    }
     const fallo = modo === 'readwrite' ? window.__falloIDB : undefined;
-    if (fallo === 'colgada') {
-      window.__transaccionesColgadas = (window.__transaccionesColgadas ?? 0) + 1;
-      return { objectStore: () => ({ put() { return {}; } }), abort() {} };
+    if (fallo === 'sin_evento') window.__lecturasColgadas = true;
+    if (fallo === 'colgada' || fallo === 'sin_evento') {
+      // Nunca confirma. 'colgada': abort() funciona y avisa con el evento abort; 'sin_evento': ningún evento.
+      const t = { error: null, objectStore: () => ({ put() { return {}; } }) };
+      t.abort = () => { if (fallo === 'colgada') setTimeout(() => { t.error = new DOMException('aborted', 'AbortError'); t.onabort?.(); }, 0); };
+      return t;
     }
     const t = original.call(this, cols, modo, ...resto);
     if (fallo !== 'sin_espacio') return t;
@@ -62,6 +69,8 @@ async function abrir(t) {
   return p;
 }
 const paso = (p) => p.locator('[data-alta]').getAttribute('data-paso');
+/** Espera a que React pinte el paso (el Atrás cambia el estado de forma asíncrona). */
+const esperarPaso = (p, n) => p.locator(`[data-alta][data-paso="${n}"]`).waitFor();
 const atras = (p) => p.evaluate(ATRAS);
 
 test('Atrás nativo: paso 4 → 3 → 2 → 1 sin perder lo escrito; en Inicio avisa y el segundo Atrás sale', async (t) => {
@@ -71,22 +80,22 @@ test('Atrás nativo: paso 4 → 3 → 2 → 1 sin perder lo escrito; en Inicio a
   await p.locator('#alta-marca').fill('Marca ficticia');
   await p.getByRole('button', { name: 'Siguiente' }).click();
   await p.getByRole('button', { name: 'Siguiente' }).click();
-  assert.equal(await paso(p), '4');
+  await esperarPaso(p, 4);
   await p.getByRole('button', { name: /Conozco mi rendimiento/ }).click();
   await p.locator('#alta-consumo').fill('11,5');
   assert.equal(await atras(p), true, 'La herramienta debe atender el Atrás en el paso 4');
-  assert.equal(await paso(p), '3');
+  await esperarPaso(p, 3);
   assert.equal(await atras(p), true);
-  assert.equal(await paso(p), '2');
+  await esperarPaso(p, 2);
   assert.equal(await p.locator('#alta-marca').inputValue(), 'Marca ficticia');
   // Dos Atrás seguidos antes de volver a pintar: retroceden dos pasos (no se pierde uno).
   await p.getByRole('button', { name: 'Siguiente' }).click();
   await p.getByRole('button', { name: 'Siguiente' }).click();
-  assert.equal(await paso(p), '4');
+  await esperarPaso(p, 4);
   assert.deepEqual(await p.evaluate(`[${ATRAS}, ${ATRAS}]`), [true, true]);
-  assert.equal(await paso(p), '2');
+  await esperarPaso(p, 2);
   assert.equal(await atras(p), true);
-  assert.equal(await paso(p), '1');
+  await esperarPaso(p, 1);
   // Primera vez (sin vehículos) no hay «Cancelar»: Atrás avisa y el segundo sale.
   assert.equal(await atras(p), true);
   await p.getByText('Pulsa Atrás otra vez para salir').waitFor();
@@ -101,7 +110,7 @@ test('Atrás nativo cierra «Restaurar una copia» y vuelve al paso 1', async (t
   await p.getByRole('button', { name: 'Restaurar una copia de seguridad' }).click();
   await p.locator('.m-restaurar').waitFor();
   assert.equal(await atras(p), true);
-  assert.equal(await paso(p), '1');
+  await esperarPaso(p, 1);
 });
 
 async function importar(p) {
@@ -126,16 +135,65 @@ test('importación sin espacio: mensaje en español, se repite al reintentar, na
   await p.getByText(/^Importado: \d+ nuevos/).waitFor();
 });
 
-test('importación colgada: «Importando…» de inmediato y, al vencer el plazo, error visible sin escribir nada', { timeout: 60_000 }, async (t) => {
+test('importación colgada: panel «Guardando…», Atrás retenido y, tras el evento abort, error visible sin escribir nada', { timeout: 60_000 }, async (t) => {
   const p = await abrir(t);
   await p.getByRole('button', { name: 'Restaurar una copia de seguridad' }).click();
   await p.evaluate(() => { window.__falloIDB = 'colgada'; });
   await importar(p);
-  await p.locator('[data-importando]').waitFor();
+  await p.locator('[data-importando="escritura"]').waitFor();
+  await p.locator('[data-panel-importacion]').waitFor();
   assert.equal(await p.locator('[data-respaldo-importar]').isDisabled(), true, 'No se admite otra importación mientras tanto');
+  assert.equal(await atras(p), true, 'Atrás se retiene durante la importación');
+  await p.getByText('Espera a que termine la importación de la copia').waitFor();
+  await p.locator('[data-panel-importacion]').waitFor();
   await p.locator('[data-resultado-importar]').waitFor({ timeout: 40_000 });
   assert.match(await p.locator('[data-resultado-importar]').textContent(), /no terminó de guardar la copia a tiempo.*No se importó nada/);
+  assert.doesNotMatch(await p.locator('[data-resultado-importar]').textContent(), /No hay espacio/);
   await p.evaluate(() => { window.__falloIDB = undefined; });
   await importar(p);
   await p.getByText(/^Importado: \d+ nuevos/).waitFor();
+});
+
+test('sin evento final: queda incierto, bloquea, «Comprobar de nuevo» reconcilia y libera', { timeout: 120_000 }, async (t) => {
+  const p = await abrir(t);
+  await p.getByRole('button', { name: 'Restaurar una copia de seguridad' }).click();
+  await p.evaluate(() => { window.__falloIDB = 'sin_evento'; });
+  await importar(p);
+  await p.locator('[data-importacion-incierta]').waitFor({ timeout: 75_000 });
+  assert.match(await p.locator('[data-importacion-incierta]').textContent(), /nunca a medias/);
+  assert.doesNotMatch(await p.locator('[data-importacion-incierta]').textContent(), /No se importó nada/);
+  assert.equal(await p.locator('[data-respaldo-importar]').isDisabled(), true, 'Sin reintentos mientras es incierto');
+  assert.equal(await atras(p), true);
+  assert.ok(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), 'Marca para reconciliar al reabrir');
+  await p.evaluate(() => { window.__falloIDB = undefined; window.__lecturasColgadas = false; });
+  await p.locator('[data-importacion-comprobar]').click();
+  await p.getByText(/no encontró la copia: no se importó nada/).waitFor();
+  assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), null);
+  await importar(p);
+  await p.getByText(/^Importado: \d+ nuevos/).waitFor();
+});
+
+test('reapertura con una importación sin confirmar: se reconcilia sola al abrir', async (t) => {
+  const p = await abrir(t);
+  const resumen = [{ coleccion: 'vehiculos', id: 'no-existe', huella: '{}' }];
+  await p.evaluate((m) => localStorage.setItem('medicion.importacionPendiente', m), JSON.stringify({ iniciada: 'x', resumen }));
+  await p.reload();
+  await p.locator('[data-resultado-reapertura]').getByText(/La importación anterior, que había quedado sin confirmar, no se guardó/).waitFor();
+  assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), null);
+});
+
+test('con vehículo: navegar desarma la salida pendiente; dos Atrás rápidos desde una sección no salen', async (t) => {
+  const p = await abrir(t);
+  await p.locator('[data-tipo="furgon"]').click();
+  for (let i = 0; i < 3; i++) await p.getByRole('button', { name: 'Siguiente' }).click();
+  await p.getByRole('button', { name: 'Guardar vehículo' }).click();
+  await p.locator('.m-nav').waitFor();
+  assert.equal(await atras(p), true); // Inicio: aviso
+  await p.getByText('Pulsa Atrás otra vez para salir').waitFor();
+  await p.locator('.m-nav').getByRole('button', { name: 'Historial' }).click();
+  assert.equal(await atras(p), true, 'Desde Historial vuelve a Inicio');
+  assert.equal(await atras(p), true, 'La salida armada antes de navegar ya no vale: vuelve a avisar');
+  assert.equal(await atras(p), false, 'Ahora sí: segundo Atrás seguido sale');
+  await p.locator('.m-nav').getByRole('button', { name: 'Combustible' }).click();
+  assert.deepEqual(await p.evaluate(`[${ATRAS}, ${ATRAS}]`), [true, true], 'Sección → Inicio → aviso, sin salir');
 });

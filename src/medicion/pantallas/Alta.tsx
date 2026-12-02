@@ -54,6 +54,7 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
   // Atrás de Android: paso anterior; en el primer paso, cancelar si se puede (si no, lo decide la app).
   // El paso vigente se lee de una referencia: dos Atrás seguidos antes de volver a pintar retroceden dos pasos.
   const pasoVigente = useRef(paso);
+  const cancelada = useRef(false);
   pasoVigente.current = paso;
   usarAtras(() => {
     if (pasoVigente.current > 0) {
@@ -61,7 +62,9 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
       setPaso(pasoVigente.current);
       return true;
     }
-    if (props.onCancelar) {
+    // Un segundo Atrás mientras el alta se está cerrando lo atiende la app (no vuelve a cancelar).
+    if (props.onCancelar && !cancelada.current) {
+      cancelada.current = true;
       props.onCancelar();
       return true;
     }

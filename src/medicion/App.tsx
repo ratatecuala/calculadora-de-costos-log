@@ -3,10 +3,11 @@
  * Inicio · Combustible · Historial · Vehículo. Teléfono primero e igual de completa en el computador (A-49).
  * Datos solo en este dispositivo.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nombreVehiculo } from './alta';
-import { AlmacenIndexedDB, pedirPersistencia, type Almacen } from './almacen';
-import { usarAtras } from './atras';
+import { AlmacenExclusivo, AlmacenIndexedDB, pedirPersistencia, type Almacen } from './almacen';
+import { desarmarSalida, fijarBloqueo, usarAtras } from './atras';
+import { importacion } from './importacion';
 import { IconoAuto, IconoAyuda, IconoInicio, IconoLista, IconoSurtidor } from './ilustraciones';
 import type { VehiculoMedicion } from './modelo';
 import { cargarTodo, type DatosLocales } from './repositorio';
@@ -17,7 +18,7 @@ import { PantallaAyuda } from './pantallas/Ayuda';
 import { PantallaCombustible } from './pantallas/Combustible';
 import { PantallaHistorial } from './pantallas/Historial';
 import { PantallaInicio } from './pantallas/Inicio';
-import { ImportarCopia } from './pantallas/Respaldo';
+import { ImportarCopia, usarImportacion } from './pantallas/Respaldo';
 import { PantallaVehiculo } from './pantallas/Vehiculo';
 import { PantallaViaje } from './pantallas/Viaje';
 
@@ -53,8 +54,13 @@ export function App() {
       .then(async (alm) => {
         const datos = await cargarTodo(alm, isoLocal());
         if (!vivo) return;
-        setA(alm);
+        // Exclusión a nivel del almacén: sin escrituras mientras una importación está en curso o sin confirmar.
+        setA(new AlmacenExclusivo(alm, importacion.ocupado));
         setD(datos);
+        // Si la app se cerró con una importación sin confirmar, se reconcilia ahora.
+        void importacion.revisarAlAbrir(alm, async () => {
+          if (vivo) setD(await cargarTodo(alm, isoLocal()));
+        });
         setPersistente(await pedirPersistencia());
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'No se pudo abrir el almacenamiento local.'));
@@ -81,23 +87,36 @@ export function App() {
     }
   }, []);
 
+  // Navegar desarma en el acto la salida pendiente («Pulsa Atrás otra vez»): no depende de cuándo pinta React.
   const irA = useCallback((t: Tab) => {
+    desarmarSalida();
     setTab(t);
     window.scrollTo?.(0, 0);
   }, []);
 
+  const imp = usarImportacion();
+  const importando = imp.fase === 'en_curso' || imp.fase === 'incierto';
+
   // Atrás de Android (solo en la app nativa): restaurar o alta → volver; otra sección → Inicio.
+  // La vista se lee de una referencia que el propio manejador actualiza: varios Atrás seguidos, antes de que
+  // React vuelva a pintar (p. ej. durante un desmontaje), avanzan en orden y no repiten el mismo cierre.
+  const vista = useRef({ restaurando, alta: alta !== null, tab });
+  vista.current = { restaurando, alta: alta !== null, tab };
   usarAtras(
     () => {
-      if (restaurando) {
+      const v = vista.current;
+      if (v.restaurando) {
+        v.restaurando = false;
         setRestaurando(false);
         return true;
       }
-      if (alta !== null) {
+      if (v.alta) {
+        v.alta = false;
         setAlta(null);
         return true;
       }
-      if (tab !== 'inicio') {
+      if (v.tab !== 'inicio') {
+        v.tab = 'inicio';
         irA('inicio');
         return true;
       }
@@ -105,6 +124,15 @@ export function App() {
     },
     () => avisar('Pulsa Atrás otra vez para salir'),
   );
+  // Durante una importación (o si quedó sin confirmar) Atrás no navega ni sale: se avisa.
+  useEffect(() => {
+    fijarBloqueo(() => (importacion.ocupado() ? 'Espera a que termine la importación de la copia' : null), avisar);
+    return () => fijarBloqueo(null, avisar);
+  }, [avisar]);
+  // Cualquier cambio de pantalla olvida el resultado de una importación anterior.
+  useEffect(() => {
+    importacion.olvidar();
+  }, [tab, alta, restaurando]);
 
   // Vehículo: el elegido, o automáticamente el único que hay.
   const veh = useMemo(() => {
@@ -123,13 +151,24 @@ export function App() {
   }
   if (!a || !d) return <main className="m-app m-cargando">Cargando…</main>;
 
-  const ctx: Contexto = { a, d, veh, recargar, elegirVehiculo, irA, avisar, abrirAlta: (previo) => setAlta({ previo }) };
+  const ctx: Contexto = { a, d, veh, recargar, elegirVehiculo, irA, avisar, abrirAlta: (previo) => {
+      desarmarSalida();
+      setAlta({ previo });
+    } };
   const sinVehiculo = d.vehiculos.length === 0;
   // Configuración (alta o restaurar una copia): pantalla completa, sin barra inferior.
-  const configurando = restaurando || alta !== null || sinVehiculo;
+  const configurando = importando || restaurando || alta !== null || sinVehiculo;
 
   let contenido;
-  if (restaurando) {
+  if (importando) {
+    // Panel único mientras se importa o queda sin confirmar: sin navegación ni otras escrituras.
+    contenido = (
+      <section className="m-tarjeta m-restaurar" aria-label="Importación de una copia de seguridad" data-panel-importacion>
+        <h1 className="m-titulo">Importación de una copia de seguridad</h1>
+        <ImportarCopia principal />
+      </section>
+    );
+  } else if (restaurando) {
     contenido = (
       <section className="m-tarjeta m-restaurar" aria-label="Restaurar una copia de seguridad">
         <h1 className="m-titulo">Restaurar una copia de seguridad</h1>
@@ -164,7 +203,14 @@ export function App() {
         previo={previo}
         primeraVez={sinVehiculo}
         onCancelar={sinVehiculo ? null : () => setAlta(null)}
-        onRestaurar={sinVehiculo ? () => setRestaurando(true) : null}
+        onRestaurar={
+          sinVehiculo
+            ? () => {
+                desarmarSalida();
+                setRestaurando(true);
+              }
+            : null
+        }
         onListo={(v) => {
           elegirVehiculo(v.id);
           setAlta(null);
@@ -220,7 +266,14 @@ export function App() {
             </span>
           ) : null}
         </header>
-        <main className="m-contenido">{contenido}</main>
+        <main className="m-contenido">
+          {imp.fase === 'libre' && imp.resultado?.reapertura ? (
+            <p key={imp.resultado.n} className="m-info" role="status" data-resultado-reapertura>
+              {imp.resultado.texto}
+            </p>
+          ) : null}
+          {contenido}
+        </main>
         {mensaje ? (
           <div className="m-toast" role="status">
             {mensaje}
