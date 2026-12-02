@@ -1,6 +1,6 @@
 # 39 · Selector «Agregar IVA / Sin agregar IVA» en la cotización (#37, D-7)
 
-**Versión:** 2.1 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **PROPUESTA para aprobación del propietario.** Solo documentación.
+**Versión:** 2.2 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **PROPUESTA para aprobación del propietario.** Solo documentación.
 **Retoma:** [#16](https://github.com/ratatecuala/calculadora-de-costos-log/issues/16), [#37](https://github.com/ratatecuala/calculadora-de-costos-log/issues/37), [16](16-iva-cotizaciones.md), [18](18-encargo-deep-research-iva.md), A-51, A-54, D-7, [D-MR-6](37-plan-modo-ruta.md#8-decisiones-pendientes-del-propietario) y el contrato A-89 ([32](32-diseno-modalidades-a89.md), `src/shared/campo/tipos.ts`).
 **Informe de Deep Research (A-54):** [IVA en cotizaciones de fletes livianos, 18-11-2026](https://github.com/ratatecuala/calculadora-de-costos-log/blob/47b4a3f0d0f5c499fac882d59c9c462171a3dd1f/docs/investigaciones/2026-11-18-iva-fletes.md) (archivo documental del PR #70, enlazado por SHA; en este documento, «DR»).
 **Se complementa con:** [40 · Cotización flexible](40-cotizacion-flexible.md): cómo se forma «tu precio» antes de aplicar el IVA. Los dos forman una sola propuesta comercial.
@@ -33,7 +33,7 @@
 | T-3 | ¿Art. 30 Ley 19.496 en una cotización? | Obliga a informar el precio total con impuestos; su aplicación a una cotización personalizada es **interpretación prudente**. Recomienda «Total a pagar (IVA incluido)» destacado, con desglose opcional | Texto legal + interpretación | Total destacado con IVA (§5 C-5) |
 | T-4 | ¿Sin inicio de actividades? | No hay «exención por informalidad»; la BTE y la factura de compra **no** proceden automáticamente. Recomienda una advertencia, no una decisión automática | Criterio SII + interpretación | El selector no pregunta por la situación; ver D-IVA-H |
 | T-5 | ¿Renta presunta y Pro Pyme? | No eximen: el régimen de renta no cambia la afectación del flete | Interpretación derivada de normas | Confirma que no hace falta perfil |
-| T-6 | ¿Peonetas, embalaje y espera? | Se analizan por separado si son individualizables (Circular 26/2021); si todas son afectas, el resultado práctico es 19 % sobre todas | Texto legal + criterio SII | Hoy hay un solo precio: sin efecto. Si se separan partidas, una sola opción para todo el documento |
+| T-6 | ¿Peonetas, embalaje y espera? | Se analizan por separado si son individualizables (Circular 26/2021); si todas son afectas, el resultado práctico es 19 % sobre todas | Texto legal + criterio SII | Hoy hay un solo precio: sin efecto. Las prestaciones mixtas futuras no se generalizan (U-4) |
 | T-7 | ¿Débito y anticipos? | Se devenga al emitir el documento o al percibir la remuneración (arts. 9 a) y 55); un anticipo imputable al precio es percepción | Texto legal + interpretación | Fuera del selector; corrige el texto de ayuda (§3.2) |
 | T-8 | ¿Retención o cambio de sujeto? | No existe para el flete como categoría (FAQ 001_130_1204, actualizada 13-06-2025) | Criterio SII | Sin efecto |
 | T-9 | ¿Crédito fiscal del combustible e impuesto específico? | El IVA del diésel puede ser crédito fiscal (art. 23); la recuperación del específico (Ley 19.764) exige PBV ≥ 3.860 kg, distinto del crédito de IVA | Texto legal + criterio SII | Afecta la **base de los costos** (A-89), no el selector; ver §3.3 |
@@ -93,12 +93,12 @@ La fórmula de A-50 y A-89 **no cambia** y no se agrega ningún cálculo nuevo. 
 | Base del precio | Base de los costos | Rótulo de «Te queda…» | Entra en indicadores agregados |
 |---|---|---|---|
 | `neto` («Agregar IVA») | `neto` | Como hoy: «Te queda después de pagar el viaje» | Sí, grupo «neto» |
-| `neto` | `con_iva` o `null` (o mezcla) | «Saldo antes de impuestos: tus costos incluyen IVA o no indicaste su base» | No como rentabilidad comparable; se cuenta como cobertura incompleta |
-| `null` («Sin agregar IVA») | cualquiera | **«Saldo antes de IVA: no sabemos si tu precio incluye IVA. Si lo incluye, te queda menos.»** | No como rentabilidad comparable; aparte, como «base no determinada» |
+| `neto` | `con_iva` o `null` (o mezcla) | «Bases de IVA no comparables: tus costos incluyen IVA o no indicaste su base» | No como rentabilidad comparable; se cuenta como cobertura incompleta |
+| `null` («Sin agregar IVA») | cualquiera | **«Saldo estimado · IVA no determinado: si tu precio incluye IVA, te queda menos.»** | No como rentabilidad comparable; aparte, como «base no determinada» |
 
-Ejemplo del revisor: precio $50.000 «Sin agregar IVA» y costos netos $45.000. Hoy la app diría «te queda $5.000». Si el servicio está afecto, el neto aproximado es $42.017 y en realidad hay una pérdida de $2.983. La propuesta **no** calcula esos $42.017 (sería una fórmula nueva, D-IVA-E). Solo deja de presentar los $5.000 como ganancia cierta y los marca como «saldo antes de IVA».
+Ejemplo del revisor: precio $50.000 «Sin agregar IVA» y costos netos $45.000. Hoy la app diría «te queda $5.000». Si el servicio está afecto, el neto aproximado es $42.017 y en realidad hay una pérdida de $2.983. La propuesta **no** calcula esos $42.017 (sería una fórmula nueva, D-IVA-E). Solo deja de presentar los $5.000 como ganancia cierta y los rotula «Saldo estimado · IVA no determinado», sin alertas concluyentes sobre rentabilidad ([40 §5.1](40-cotizacion-flexible.md)).
 
-La calculadora comercial actual no pide la base de los costos. Mientras no la pida, se trata como `null`: con «Agregar IVA» el saldo se rotula «antes de impuestos» salvo que el usuario declare costos netos. Pedir esa base es una decisión aparte (D-IVA-I).
+La calculadora comercial actual no pide la base de los costos. Mientras no la pida, se trata como `null`: con «Agregar IVA» el saldo se rotula «Bases de IVA no comparables» salvo que el usuario declare costos netos. Pedir esa base es una decisión aparte (D-IVA-I).
 
 ---
 
@@ -131,7 +131,7 @@ T = P + I
 ```
 
 - **Qué respalda el DR:** el IVA se calcula **una vez sobre el neto del documento**, no por línea (formato DTE y boletas v4.1).
-- **Qué no respalda:** que el desempate sea «mitad hacia arriba». El DR no encontró esa regla en fuentes oficiales. Por eso se propone como **convención comercial verificable de la cotización**: cifras en pesos enteros, predecibles, iguales en todos los canales y documentadas. **No** se presenta como el cálculo legal de la factura. El documento tributario lo emite el transportista con su sistema y puede diferir en $1 solo cuando la parte decimal es exactamente 0,5.
+- **Qué no respalda:** que el desempate sea «mitad hacia arriba». El DR no encontró esa regla en fuentes oficiales. Por eso se propone como **convención comercial verificable de la cotización**: cifras en pesos enteros, predecibles, iguales en todos los canales y documentadas. **No** se presenta como el cálculo legal de la factura. El documento tributario lo emite el transportista con su sistema, que podría calcular distinto; la app no afirma de cuánto puede ser la diferencia.
 - Se aplica el mismo desempate que hoy usa `Math.round`: se comparó para todo `P` entre 0 y 20.000.000, con **cero diferencias**.
 - **Seguridad numérica:** con `P` ≤ `MAX_CLP` y `t` ≤ 10.000, `P × t + 5000` ≤ 1,0 × 10¹⁴, por debajo de 2⁵³ ≈ 9 × 10¹⁵. (La versión 1 decía 1,9 × 10¹¹: era `P × 19`; con puntos básicos y 19 % el producto llega a 1,9 × 10¹³.)
 - Nunca se calcula el neto desde un total: no existe «mi precio ya incluye IVA».
@@ -155,7 +155,7 @@ T = P + I
 
 ### 4.5 Límites
 
-- Tope propuesto: **`T` ≤ `MAX_CLP` (9.999.999.999) en ambos modos.** Con «Agregar IVA», el precio máximo efectivo es **8.403.361.344**. Por encima se **rechaza** con el mensaje «Con el IVA, el total supera el máximo permitido ($9.999.999.999)». No se trunca ni se redondea.
+- Tope propuesto: **`T` ≤ `MAX_CLP` (9.999.999.999) en ambos modos.** Con «Agregar IVA», el precio máximo efectivo se **calcula desde la tasa de la regla**: el mayor `P` con `P + I(P, t)` ≤ `MAX_CLP`. Con 19 % da **8.403.361.344**; con otra tasa, otro valor, sin fijarlo en el código. Por encima se **rechaza** con el mensaje «Con el IVA, el total supera el máximo permitido ($9.999.999.999)». No se trunca ni se redondea.
 - Se valida en el borde del documento (`buildJobRecord`), como A-81, y se vuelve a validar al importar.
 - La base actual acepta `total` sin tope, `net_price < 1e10` y enteros (trigger `precio_entero`). El tope de la app es más estricto, así que no hay conflicto. Una migración futura (C-11) agregaría `total <= 9999999999`.
 - `formatPrecioCliente` (Intl, es-CL) muestra esos valores sin pérdida.
@@ -175,7 +175,7 @@ T = P + I
 | C-4 | `ClientQuote` y `CLIENT_QUOTE_KEYS` | Agregar `taxRatePct: number \| null`, con su prueba de separación. Nada más del modo llega al cliente |
 | C-5 | `QuoteDocument` (PDF y enlace) | Con IVA: «Valor neto», «IVA (19 %)» y **«Total a pagar (IVA incluido)»** destacado. Sin agregar: sin cambios. Leyenda A-51 en ambos |
 | C-6 | `whatsappText` | Con IVA: «Valor neto: $50.000», «IVA (19 %): $9.500», «Total a pagar (IVA incluido): $59.500». Sin agregar: «Precio total: $50.000». Leyenda A-51 |
-| C-7 | `History.tsx` | Mostrar `T` con la etiqueta «+ IVA» y el neto en letra menor si corresponde. Históricos: igual que hoy |
+| C-7 | `History.tsx` | Mostrar `T` con la etiqueta «IVA incluido» (no «+ IVA», que sugiere sumarlo otra vez) y el neto en letra menor si corresponde. Históricos: igual que hoy |
 | C-8 | `jobs.ts` (`buildJobRecord`) | `tax: null` fijo → `applyTax` con el modo; bloquear sin modo y por encima del tope |
 | C-9 | `Calculator.tsx` | Control y resumen de §3.1, ayudas de §3.2, rótulos de saldo de §3.3; quitar «hasta que se verifiquen las reglas tributarias (#16)» |
 | C-10 | Repositorios y canales | Bloqueo de sincronización, enlace y exportación de registros con `iva` hacia destinos sin soporte (§6.4) |
@@ -248,7 +248,7 @@ Hoy la nube y el enlace público **no** guardan el modo, la tasa ni la versión:
 | Etiqueta del control | «Sin agregar IVA» describe una acción de la app, no una condición del servicio |
 | Opción «exento» | No se ofrece. El único caso exento del DR (flete internacional) está fuera del producto |
 | Precio a consumidor final | Con IVA, el total con IVA incluido es la cifra destacada (art. 30, T-3). Sin agregar, «Precio total» ya es el total |
-| Saldo engañoso | §3.3: con base desconocida, el saldo se rotula «antes de IVA» |
+| Saldo engañoso | §3.3: con base desconocida, el saldo se rotula «Saldo estimado · IVA no determinado», sin alertas concluyentes |
 
 ---
 
@@ -259,7 +259,7 @@ Hoy la nube y el enlace público **no** guardan el modo, la tasa ni la versión:
 | U-1 | Desempate «mitad hacia arriba» | Sin regla oficial; se propone como convención de la app | Activar (D-IVA-D) |
 | U-2 | Persona sin inicio de actividades | No exime y no hay documento automático; el DR sugiere una advertencia | Texto (D-IVA-H) |
 | U-3 | Anticipo como garantía reembolsable frente a abono al precio | Para contador | Nada del selector |
-| U-4 | Partidas separadas con tratamiento propio | Hoy hay un solo precio; si se separan, una opción para todo el documento | Diseño futuro |
+| U-4 | Partidas separadas con tratamiento propio | Hoy hay un solo precio. Si se separan, no se generaliza el tratamiento: requiere diseño y revisión tributaria propios (Circular 26/2021) | Diseño futuro |
 | U-5 | Proporcionalidad del crédito fiscal con actividades afectas y exentas | Para contador | Base de costos (A-89) |
 | U-6 | Recuperación del impuesto específico (PBV ≥ 3.860 kg, escala vigente hasta 31-12-2026) | No aplica a la mayoría de los vehículos livianos | Costos, no selector |
 | U-7 | ¿Mostrar el RUT del emisor? | Sin cambio: no por defecto (D-IVA-7 de [16](16-iva-cotizaciones.md)) | Nada |
@@ -310,8 +310,8 @@ Para la implementación futura. Pruebas unitarias del motor y de `clientQuote`; 
 | CA-08 | Segunda cotización | La sugerencia aparece marcada; el resumen y el botón nombran el modo |
 | CA-09 | Duplicado | Sin modo marcado; exige elegir |
 | CA-10 | Regla retirada con «Agregar IVA» recordado | La sugerencia se descarta; «Agregar IVA» desactivado con motivo; exige tocar «Sin agregar IVA» |
-| CA-11 | «Sin agregar IVA» | Aviso «…no significa que tu servicio esté exento de IVA» y saldo rotulado «antes de IVA» |
-| CA-12 | «Agregar IVA» con costos sin base declarada | Saldo rotulado «antes de impuestos» |
+| CA-11 | «Sin agregar IVA» | Aviso «…no significa que tu servicio esté exento de IVA» y saldo rotulado «Saldo estimado · IVA no determinado», sin alertas concluyentes |
+| CA-12 | «Agregar IVA» con costos sin base declarada | Saldo rotulado «Bases de IVA no comparables» |
 | CA-13 | Cambiar de modo antes de emitir | La vista previa cambia; el precio escrito no |
 
 ### Lo que ve el cliente
@@ -352,6 +352,13 @@ Para la implementación futura. Pruebas unitarias del motor y de `clientQuote`; 
 ---
 
 ## 13. Cambios
+
+**2.2** ([revisión de GPT sobre `50597bf`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/71#issuecomment-7353426048)):
+- el máximo con IVA se calcula desde la tasa;
+- en el historial, «IVA incluido» reemplaza a «+ IVA»;
+- los rótulos pasan a «Saldo estimado · IVA no determinado» y «Bases de IVA no comparables»;
+- se retira la afirmación de que el DTE solo difiere en $1;
+- las prestaciones mixtas no se generalizan.
 
 **2.1:** `iva` pasa a vivir en el bloque `comercial` junto con la forma de precio de [40](40-cotizacion-flexible.md). No cambia ninguna regla.
 
