@@ -1,8 +1,9 @@
 # 39 · Selector «Agregar IVA / Sin agregar IVA» en la cotización (#37, D-7)
 
-**Versión:** 2 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **PROPUESTA para aprobación del propietario.** Solo documentación.
+**Versión:** 2.1 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **PROPUESTA para aprobación del propietario.** Solo documentación.
 **Retoma:** [#16](https://github.com/ratatecuala/calculadora-de-costos-log/issues/16), [#37](https://github.com/ratatecuala/calculadora-de-costos-log/issues/37), [16](16-iva-cotizaciones.md), [18](18-encargo-deep-research-iva.md), A-51, A-54, D-7, [D-MR-6](37-plan-modo-ruta.md#8-decisiones-pendientes-del-propietario) y el contrato A-89 ([32](32-diseno-modalidades-a89.md), `src/shared/campo/tipos.ts`).
 **Informe de Deep Research (A-54):** [IVA en cotizaciones de fletes livianos, 18-11-2026](https://github.com/ratatecuala/calculadora-de-costos-log/blob/47b4a3f0d0f5c499fac882d59c9c462171a3dd1f/docs/investigaciones/2026-11-18-iva-fletes.md) (archivo documental del PR #70, enlazado por SHA; en este documento, «DR»).
+**Se complementa con:** [40 · Cotización flexible](40-cotizacion-flexible.md): cómo se forma «tu precio» antes de aplicar el IVA. Los dos forman una sola propuesta comercial.
 **Revisión incorporada:** [GPT sobre `f84c9e4`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/71#issuecomment-7350733904) (§13).
 **No autoriza:** programar, cambiar `data/tax-rules.json` ni marcar reglas `verified: true`, textos de la interfaz, fórmulas, márgenes, migraciones ni Supabase; intervenir A1 (PR #67); iniciar MR1 o MR7; desplegar ni fusionar. Se conservan A-51, A-89, A-101 y A-102.
 
@@ -170,7 +171,7 @@ T = P + I
 |---|---|---|
 | C-1 | `data/tax-rules.json` | `dataVersion` nueva. `iva-afecto-19` con `rateBp: 1900`, fuentes del DR (art. 14 DL 825, catálogo 492300, FAQ 001_130_0572), `rounding: 'documento-mitad-arriba-convencion-app'`. `verified: true` **solo** con aprobación expresa aparte |
 | C-2 | `src/engine/tax.ts` | `applyTax(P, modo, regla)`: `'agregar_iva'` → §4.3 con validación de tasa y del tope §4.5; `'sin_agregar_iva'` → `I = null`, `T = P`; sin modo o regla inválida → **error**, nunca «sin IVA» por omisión |
-| C-3 | `JobRecord` | Campo nuevo `iva` (**fuente única**): `{ v: 1, modo: 'agregar_iva', tasaBp, monto, total, reglaId, versionReglas }` o `{ v: 1, modo: 'sin_agregar_iva', versionReglas }`. `tax` se deriva de `iva` al guardar y se valida cruzado al leer (§6.3) |
+| C-3 | `JobRecord` | Campo nuevo `iva` (**fuente única**), dentro del bloque comercial `comercial.iva` compartido con la forma de precio de [40 §6.1](40-cotizacion-flexible.md): `{ v: 1, modo: 'agregar_iva', tasaBp, monto, total, reglaId, versionReglas }` o `{ v: 1, modo: 'sin_agregar_iva', versionReglas }`. `tax` se deriva de `iva` al guardar y se valida cruzado al leer (§6.3) |
 | C-4 | `ClientQuote` y `CLIENT_QUOTE_KEYS` | Agregar `taxRatePct: number \| null`, con su prueba de separación. Nada más del modo llega al cliente |
 | C-5 | `QuoteDocument` (PDF y enlace) | Con IVA: «Valor neto», «IVA (19 %)» y **«Total a pagar (IVA incluido)»** destacado. Sin agregar: sin cambios. Leyenda A-51 en ambos |
 | C-6 | `whatsappText` | Con IVA: «Valor neto: $50.000», «IVA (19 %): $9.500», «Total a pagar (IVA incluido): $59.500». Sin agregar: «Precio total: $50.000». Leyenda A-51 |
@@ -350,7 +351,11 @@ Para la implementación futura. Pruebas unitarias del motor y de `clientQuote`; 
 
 ---
 
-## 13. Cambios respecto de la versión 1 (`f84c9e4`)
+## 13. Cambios
+
+**2.1:** `iva` pasa a vivir en el bloque `comercial` junto con la forma de precio de [40](40-cotizacion-flexible.md). No cambia ninguna regla.
+
+### 2 respecto de 1 (`f84c9e4`)
 
 Por la [revisión de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/71#issuecomment-7350733904) y el informe DR:
 
