@@ -19,14 +19,16 @@ Por instrucción expresa del propietario del 02-12-2026, las investigaciones dis
 | 30-11 | [Viabilidad móvil](2026-11-30-viabilidad-movil.md) | PR #66 y #69; A-101/A-102 | GPS explícito, offline, TAG, OCR local, permisos y distribución; respetar el contrato vigente |
 | 02-12 | [Gasmy, MiCupo e intermediación](2026-12-02-gasmy-micupo-intermediacion.md) | #36, #43, PR #69 | Diferenciación por rentabilidad y cotización; adopción real tras lanzamiento; marketplace aún no autorizado |
 
-Las ocho copias contienen el texto recuperable completo, sin imágenes de terceros ni marcadores de citas internos del chat. Los enlaces explícitos se preservan. En particular los informes móvil y Gasmy no traen URL para muchas referencias: quedan pendientes de recuperar de los originales. No son ocho nuevas auditorías; no se verificó nuevamente cada fuente, cifra o vigencia. No se afirma que C-1/C-2 completos u otros encargos no recuperados estén archivados.
+| 02-12 | [Rutas OSM a costo $0](2026-12-02-rutas-osm-costo-cero.md) | #9, #15, #19, D-A4; PR #69 | [Revisión GPT](2026-12-02-rutas-osm-revision-gpt.md): hipótesis offline; geocodificación, compatibilidad, distribución y licencia pendientes |
+
+Las nueve copias contienen el texto recuperable completo, sin imágenes de terceros ni marcadores de citas internos del chat. Los enlaces explícitos se preservan. En particular los informes móvil y Gasmy no traen URL para muchas referencias: quedan pendientes de recuperar de los originales. No son nueve nuevas auditorías; no se verificó nuevamente cada fuente, cifra o vigencia. No se afirma que C-1/C-2 completos u otros encargos no recuperados estén archivados.
 
 ## Lectura actual frente a los informes históricos
 
 - **Presupuesto:** $0 de cargos adicionales. Las franquicias gratuitas con facturación no son garantía de cero gasto. El proveedor real de rutas continúa bloqueado por D-A4 y autorizaciones específicas. Mantener alternativa manual.
 - **IVA:** el informe del 18-11 aporta evidencia normativa; no activa reglas ni cambia A-51. Flete nacional generalmente afecto al 19%; no inferir exención por informalidad. Validar redondeo, casos particulares y forma del selector.
 - **Privacidad:** el informe de configuración del 26-11 menciona 01-12-2026 para Ley 21.719; los informes TAG y rendimiento/desgaste citan Ley 21.855 y 15-10-2027. Contradicción histórica registrada, verificar texto primario antes de decidir; no relajar privacidad.
-- **A1:** la investigación Gasmy no pudo consultar PR #67. No utilizarla para determinar estado técnico: el candidato original `1a4ea72` tiene compilaciones y evidencia privada; no aceptado. Claude entregó correcciones en `9a0d505`, pendiente de auditoría independiente de Codex. [Dictamen GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7333519977).
+- **A1:** la investigación Gasmy no pudo consultar PR #67. No utilizarla para determinar estado técnico: el candidato original `1a4ea72` tiene compilaciones y evidencia privada; no aceptado. Codex auditó `9a0d505` con resultado desfavorable; Claude recibió el encargo de corregir F01–F08 y preparar F09. No compilar hasta nueva revisión y autorización. [Dictamen GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7351197991).
 - **Modo Ruta:** [A-102](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7273256185) aprueba 30 días de recuperación rápida sin borrado automático; contrato 1.1.1. PR #69 permanece abierto. MR1 no autorizado.
 - **Comercial:** el propietario indicó el 02-12 que no hará entrevistas previas y que evaluará la reacción al lanzamiento gratuito. Esto sustituye la propuesta de entrevistas como método comercial, no elimina las puertas de seguridad, calibración, privacidad y aprobación de publicación. No aprueba desarrollar marketplace, cobrar comisiones ni contratar marketing.
 
@@ -39,6 +41,6 @@ Estos enlaces de navegación complementan el archivo; no sustituyen las citas ex
 - [Consumo Vehicular](https://www.consumovehicular.cl/), [3CV](https://www.subtrans.gob.cl/3cv/homologacion-de-vehiculos-livianos-medianos-y-motocicletas/), [BCN Ley 21.855](https://www.bcn.cl/leychile/navegar?idNorma=1230520).
 - [Arquitectura Android y fuentes técnicas, PR #66](https://github.com/ratatecuala/calculadora-de-costos-log/blob/655f6be78945b2438ab4aa24cf2999879c4e3ef4/docs/35-arquitectura-android.md), [contrato Modo Ruta, PR #69](https://github.com/ratatecuala/calculadora-de-costos-log/blob/caa49ce978fbb32a9d54bbe31382062782d3f063/docs/38-contrato-modo-ruta.md).
 
-## Próxima investigación propuesta (no ejecutada)
+## Estado de la investigación de rutas (recibida, no aprobada)
 
-Resolver rutas automáticas comerciales con $0 de cargos, persistencia legítima de distancias/tiempos y funcionamiento Android/web, evaluando motores abiertos y alojamiento sin facturación; distinguir propuesta, prueba y licencia. No repetir una tabla general de proveedores. IVA debe retomar el informe existente, sin duplicarlo. TAG, CNE y catálogo deben avanzar mediante entregables concretos, no nuevas exploraciones genéricas.
+Informe OSM recibido y archivado el 02-12. La revisión GPT identifica bloqueos técnicos y documentales; D-A4 permanece bloqueada. No asignar nuevos trabajos ni realizar ensayos mientras A1 esté en corrección. IVA debe retomar el informe existente, sin duplicarlo. TAG, CNE y catálogo deben avanzar mediante entregables concretos, no nuevas exploraciones genéricas.
