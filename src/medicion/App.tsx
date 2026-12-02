@@ -30,8 +30,10 @@ const TABS: [Tab, string, () => JSX.Element][] = [
 ];
 
 const CLAVE_VEHICULO = 'medicion.vehiculoElegido';
-/** Aviso visible si la primera lectura de datos se cuelga (antes: «Cargando…» indefinido). */
+/** Aviso visible si abrir el almacén o la primera lectura se cuelgan (antes: «Cargando…» indefinido). */
 const PLAZO_CARGA_MS = 20_000;
+/** Plazo de una recarga con datos ya en pantalla: si vence, su resultado se descarta (igual que la importación). */
+export const PLAZO_RECARGA_MS = 15_000;
 
 export function App() {
   const [a, setA] = useState<Almacen | null>(null);
@@ -50,27 +52,52 @@ export function App() {
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [persistente, setPersistente] = useState<boolean | null>(null);
 
-  // Cada lectura completa lleva un número: solo se aplica la última iniciada. Una lectura vencida (p. ej. la
-  // recarga tras una importación que superó su plazo) nunca pisa datos más nuevos.
+  // Cada lectura completa lleva un número: solo se aplica la última iniciada y solo mientras la app está montada.
+  // Con datos ya en pantalla, una lectura que pasa su plazo queda VENCIDA aunque no empiece otra: su resultado
+  // se descarta y la pantalla se marca «no al día» (sin editar) hasta que una recarga termine bien. Así una
+  // lectura vieja nunca pisa cambios hechos después. La primera lectura no vence: no hay nada que pisar.
   const ultimaCarga = useRef(0);
+  const hayDatos = useRef(false);
+  const montada = useRef(true);
   const [cargaLenta, setCargaLenta] = useState(false);
+  const [desactualizada, setDesactualizada] = useState(false);
   const cargar = useCallback(async (alm: Almacen) => {
     const n = ++ultimaCarga.current;
-    const datos = await cargarTodo(alm, isoLocal());
-    if (n === ultimaCarga.current) setD(datos);
+    let vencida = false;
+    const reloj = hayDatos.current
+      ? setTimeout(() => {
+          vencida = true;
+          if (montada.current && n === ultimaCarga.current) setDesactualizada(true);
+        }, PLAZO_RECARGA_MS)
+      : undefined;
+    try {
+      const datos = await cargarTodo(alm, isoLocal());
+      if (vencida) throw new Error('La lectura de los datos venció; se descartó.');
+      if (!montada.current || n !== ultimaCarga.current) return;
+      hayDatos.current = true;
+      setD(datos);
+      setDesactualizada(false);
+    } catch (err) {
+      if (montada.current && n === ultimaCarga.current && hayDatos.current) setDesactualizada(true);
+      throw err;
+    } finally {
+      clearTimeout(reloj);
+    }
   }, []);
 
   useEffect(() => {
+    montada.current = true;
     let vivo = true;
-    let lenta: ReturnType<typeof setTimeout> | undefined;
+    // El plazo del aviso empieza ANTES de abrir el almacén: también cubre una apertura que no termina.
+    const lenta = setTimeout(() => setCargaLenta(true), PLAZO_CARGA_MS);
     AlmacenIndexedDB.abrir()
       .then(async (alm) => {
         if (!vivo) return;
         // Exclusión a nivel del almacén: sin escrituras mientras una importación está en curso o sin confirmar.
         setA(new AlmacenExclusivo(alm, importacion.ocupado));
-        // Si la app se cerró con una importación sin confirmar, se reconcilia ya (no espera a la carga).
-        void importacion.revisarAlAbrir(alm, () => cargar(alm));
-        lenta = setTimeout(() => setCargaLenta(true), PLAZO_CARGA_MS);
+        // Si la app se cerró con una importación sin confirmar, se reconcilia ANTES de cargar los datos.
+        await importacion.revisarAlAbrir(alm, () => cargar(alm));
+        if (!vivo) return;
         await cargar(alm);
         clearTimeout(lenta);
         setCargaLenta(false);
@@ -79,6 +106,8 @@ export function App() {
       .catch((e: unknown) => setError(e instanceof Error && !(e instanceof DOMException) ? e.message : 'No se pudieron leer los datos guardados en este dispositivo. Cierra y vuelve a abrir la herramienta.'));
     return () => {
       vivo = false;
+      montada.current = false;
+      ultimaCarga.current++;
       clearTimeout(lenta);
     };
   }, [cargar]);
@@ -166,6 +195,13 @@ export function App() {
   if (!a || !d) {
     return (
       <main className="m-app m-cargando">
+        {a && (imp.fase === 'incierto' || imp.fase === 'cuarentena') ? (
+          // Sin datos cargados, el estado de la importación sigue siendo visible y recuperable (sin escribir nada).
+          <section className="m-tarjeta m-restaurar" aria-label="Importación de una copia de seguridad" data-panel-importacion>
+            <h1 className="m-titulo">Importación de una copia de seguridad</h1>
+            <ImportarCopia principal entorno={{ a, recargar, avisar }} />
+          </section>
+        ) : null}
         <p role="status" data-cargando>
           {imp.fase === 'en_curso' && imp.etapa === 'reconciliacion' ? 'Comprobando una importación anterior que quedó sin confirmar…' : 'Cargando…'}
         </p>
@@ -173,6 +209,11 @@ export function App() {
           <p className="m-aviso" role="alert" data-carga-lenta>
             Leer los datos de este dispositivo está tardando más de lo normal. Si no avanza, cierra la herramienta por completo y vuelve a abrirla.
           </p>
+        ) : null}
+        {mensaje ? (
+          <div className="m-toast" role="status">
+            {mensaje}
+          </div>
         ) : null}
       </main>
     );
@@ -184,10 +225,23 @@ export function App() {
     } };
   const sinVehiculo = d.vehiculos.length === 0;
   // Configuración (alta o restaurar una copia): pantalla completa, sin barra inferior.
-  const configurando = importando || restaurando || alta !== null || sinVehiculo;
+  const configurando = importando || desactualizada || restaurando || alta !== null || sinVehiculo;
 
   let contenido;
-  if (importando) {
+  if (desactualizada && !importando) {
+    // Una recarga venció o falló: lo que se ve puede no estar al día, así que no se edita hasta actualizar.
+    contenido = (
+      <section className="m-tarjeta m-restaurar" aria-label="Pantalla sin actualizar" data-pantalla-desactualizada>
+        <h1 className="m-titulo">La pantalla no está al día</h1>
+        <p className="m-aviso" role="alert">
+          No se pudieron volver a leer los datos de este dispositivo a tiempo. Tus datos guardados no cambian por esto, pero lo que se mostraba podía estar desactualizado: actualiza antes de seguir. Si no avanza, cierra la herramienta por completo y vuelve a abrirla.
+        </p>
+        <button type="button" className="m-btn m-btn-primario m-grande" data-actualizar-pantalla onClick={() => void recargar().catch(() => {})}>
+          Actualizar ahora
+        </button>
+      </section>
+    );
+  } else if (importando) {
     // Panel único mientras se importa o queda sin confirmar: sin navegación ni otras escrituras.
     contenido = (
       <section className="m-tarjeta m-restaurar" aria-label="Importación de una copia de seguridad" data-panel-importacion>
@@ -241,7 +295,7 @@ export function App() {
         onListo={(v) => {
           elegirVehiculo(v.id);
           setAlta(null);
-          void recargar();
+          void recargar().catch(() => {});
           irA(previo ? 'vehiculo' : 'inicio');
           avisar(previo ? 'Vehículo actualizado' : `¡Listo! ${nombreVehiculo(v)} quedó guardado`);
         }}

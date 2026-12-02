@@ -16,6 +16,10 @@ import {
   MENSAJE_MARCA_GRANDE,
   MENSAJE_MARCA_ILEGIBLE,
   MAX_MARCA_BYTES,
+  MENSAJE_COMPROBACION_PLAZO,
+  MENSAJE_SIN_EVIDENCIA,
+  REGISTROS_GARANTIZADOS,
+  bytesUtf8,
   escribirMarca,
   leerMarca,
   MENSAJE_LECTURA,
@@ -393,13 +397,24 @@ describe('huellas y tamaño de la marca', () => {
     expect(await huellaRegistro({ id: 'p' })).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  it('la marca es compacta (sin copiar los datos): en el peor caso caben 8.000 registros en MAX_MARCA_BYTES', async () => {
+  it('la marca es compacta (sin copiar los datos): capacidad medida en bytes UTF-8 reales', async () => {
     const h = 'f'.repeat(32);
-    // Peor caso: colección de nombre más largo, ids UUID y todos con estado anterior.
+    // Con ids UUID (los que crea la app), colección de nombre más largo y todos con estado anterior: 8.000 caben.
     const resumen = Array.from({ length: 8000 }, () => ({ coleccion: 'presupuestos' as const, id: crypto.randomUUID(), antes: h, despues: h }));
     const marca = escribirMarca(resumen, T0);
-    expect(marca.length).toBeLessThan(MAX_MARCA_BYTES);
+    expect(bytesUtf8(marca)).toBeLessThan(MAX_MARCA_BYTES);
     expect(leerMarca(marca)).toHaveLength(8000);
+    // Peor caso de CUALQUIER id válido (64 caracteres que JSON escapa a 6 bytes cada uno): REGISTROS_GARANTIZADOS caben.
+    const largo = (i: number) => '\u0001'.repeat(58) + String(i).padStart(6, '0');
+    const peor = Array.from({ length: REGISTROS_GARANTIZADOS }, (_, i) => ({ coleccion: 'presupuestos' as const, id: largo(i), antes: h, despues: h }));
+    const mp = escribirMarca(peor, T0);
+    expect(bytesUtf8(mp)).toBeLessThanOrEqual(MAX_MARCA_BYTES);
+    expect(leerMarca(mp)?.map((e) => e.id)).toEqual(peor.map((e) => e.id));
+    // …y 8.000 de esos ids NO caben: la garantía universal de 8.000 no existe.
+    const mucho = Array.from({ length: 8000 }, (_, i) => ({ coleccion: 'presupuestos' as const, id: largo(i), antes: h, despues: h }));
+    expect(bytesUtf8(escribirMarca(mucho, T0))).toBeGreaterThan(MAX_MARCA_BYTES);
+    // Bytes UTF-8, no unidades UTF-16: «€» ocupa 1 en length y 3 bytes.
+    expect(bytesUtf8('€')).toBe(3);
     // Un registro grande (foto de 2 MB) ocupa lo mismo que uno pequeño en la marca.
     const foto = { id: 'f', blob: new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }) };
     const [r] = await resumir(new AlmacenMemoria(), [{ coleccion: 'fotos', registro: foto }]);
@@ -447,4 +462,201 @@ describe('conflictos y navegación', () => {
     expect(mensajeErrorImportacion({ code: 22 })).toBe(MENSAJE_SIN_ESPACIO);
     expect(mensajeErrorImportacion('x')).toMatch(/^No se pudo guardar la copia/);
   });
+});
+
+// ---------- Auditoría independiente de Codex sobre 9a0d505 (F01, F04, F05) ----------
+
+describe('F01: la cuarentena se conserva hasta una reconciliación fundada', () => {
+  async function enCuarentena() {
+    const a = new AlmacenControlado();
+    await a.guardar('vehiculos', vehiculo({ editadoEl: '2026-11-19T09:00:00.000-03:00' }));
+    const esc: Escritura[] = [
+      { coleccion: 'vehiculos', registro: vehiculo({ capacidadEstanqueL: 50 }) },
+      { coleccion: 'vehiculos', registro: vehiculo({ id: 'v-2', alias: 'veh-002' }) },
+    ];
+    const resumen = await resumir(a, esc);
+    await a.escribirYa(esc.slice(1)); // parcial
+    const marcas = new MarcasMemoria();
+    marcas.v = escribirMarca(resumen, T0);
+    const c = new ControlImportacion(PL, marcas);
+    let recargas = 0;
+    const recargar = async () => {
+      recargas++;
+    };
+    await c.revisarAlAbrir(a, recargar);
+    expect(c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_INCONSISTENTE });
+    return { a, esc, marcas, c, recargar, recargas: () => recargas };
+  }
+
+  it('mientras vuelve a comprobar sigue bloqueada (nunca pasa por «libre»)', async () => {
+    const t = await enCuarentena();
+    const fases: string[] = [];
+    t.c.suscribir(() => fases.push(t.c.obtener().fase));
+    let soltar!: () => void;
+    t.a.lecturas = new Promise<void>((r) => (soltar = r));
+    const p = t.c.recomprobar(t.a, t.recargar);
+    expect(t.c.obtener()).toMatchObject({ fase: 'cuarentena', comprobando: true });
+    expect(t.c.ocupado()).toBe(true);
+    await t.c.recomprobar(t.a, t.recargar); // un segundo pedido mientras comprueba no hace nada
+    soltar();
+    t.a.lecturas = null;
+    await p;
+    expect(fases).not.toContain('libre');
+    expect(t.c.obtener().fase).toBe('cuarentena');
+  });
+
+  it('la marca desaparece: no prueba el desenlace; usa el resumen conocido y solo libera si la copia quedó completa', async () => {
+    const t = await enCuarentena();
+    t.marcas.v = null;
+    await t.c.recomprobar(t.a, t.recargar);
+    expect(t.c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_INCONSISTENTE }); // sigue parcial
+    await t.a.escribirYa(t.esc); // ahora está todo lo importado
+    await t.c.recomprobar(t.a, t.recargar);
+    expect(t.c.obtener()).toMatchObject({ fase: 'libre', resultado: { texto: MENSAJE_ANTERIOR_COMPLETA, reapertura: true } });
+    expect(t.recargas()).toBe(1);
+  });
+
+  it('la marca se daña después: usa el resumen conocido (no libera por una marca ilegible)', async () => {
+    const t = await enCuarentena();
+    t.marcas.v = '{dañada';
+    await t.c.recomprobar(t.a, t.recargar);
+    expect(t.c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_INCONSISTENTE });
+    t.marcas.leer = () => {
+      throw new DOMException('denegado', 'SecurityError');
+    };
+    await t.c.recomprobar(t.a, t.recargar);
+    expect(t.c.obtener().fase).toBe('cuarentena');
+  });
+
+  it('marca ilegible al abrir y sin otra evidencia: sigue en cuarentena aunque la marca desaparezca', async () => {
+    const m = new MarcasMemoria();
+    m.v = '{dañada';
+    const c = new ControlImportacion(PL, m);
+    const a = new AlmacenMemoria();
+    await c.revisarAlAbrir(a, async () => {});
+    await c.recomprobar(a, async () => {});
+    expect(c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_SIN_EVIDENCIA });
+    expect(m.v).toBe('{dañada'); // la evidencia que hay se conserva
+    m.v = null;
+    await c.recomprobar(a, async () => {});
+    expect(c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_SIN_EVIDENCIA });
+    expect(c.ocupado()).toBe(true);
+  });
+
+  it('una comprobación que vence no libera', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = await enCuarentena();
+      t.a.lecturas = nunca();
+      const p = t.c.recomprobar(t.a, t.recargar);
+      await vi.advanceTimersByTimeAsync(PL.reconciliacion + 1);
+      await p;
+      expect(t.c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_COMPROBACION_PLAZO });
+      expect(t.marcas.v).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('de incierto a cuarentena: conserva el resumen aunque luego se pierda la marca', async () => {
+    const { a, marcas, c, recargar } = preparar();
+    const origen = new AlmacenMemoria();
+    await origen.guardar('vehiculos', vehiculo());
+    await origen.guardar('vehiculos', vehiculo({ id: 'v-2', alias: 'veh-002' }));
+    const texto = JSON.stringify(await exportarRespaldo(origen, T0));
+    a.lote = async (e) => {
+      await a.escribirYa(e.slice(0, 1)); // queda una parte, sin desenlace informado
+      throw new Error('sin desenlace');
+    };
+    await c.importarArchivo(a, async () => texto, recargar);
+    await vi.waitFor(() => expect(c.obtener().fase).toBe('cuarentena'));
+    expect(marcas.v).not.toBeNull();
+    marcas.v = null;
+    await c.recomprobar(a, recargar);
+    expect(c.obtener()).toMatchObject({ fase: 'cuarentena', texto: MENSAJE_INCONSISTENTE });
+  });
+});
+
+describe('F04: lote vacío o idempotente', () => {
+  it('importar una copia ya presente no escribe marca ni abre transacción', async () => {
+    const { a, marcas, c, recargar } = preparar();
+    await c.importarArchivo(a, copia, recargar);
+    const lotes = a.lotes;
+    let escrituras = 0;
+    const original = marcas.escribir;
+    marcas.escribir = (x) => {
+      escrituras++;
+      original(x);
+    };
+    await c.importarArchivo(a, copia, recargar);
+    expect(resultado(c)!.texto).toMatch(/0 nuevos, 0 actualizados/);
+    expect(escrituras).toBe(0);
+    expect(a.lotes).toBe(lotes);
+    expect(marcas.v).toBeNull();
+  });
+
+  it('una marca vacía que dejó una versión anterior se reconcilia sin cuarentena', async () => {
+    const m = new MarcasMemoria();
+    m.v = escribirMarca([], T0);
+    expect(leerMarca(m.v)).toEqual([]);
+    const c = new ControlImportacion(PL, m);
+    await c.revisarAlAbrir(new AlmacenMemoria(), async () => {});
+    expect(c.obtener()).toMatchObject({ fase: 'libre', resultado: { texto: MENSAJE_ANTERIOR_COMPLETA } });
+    expect(m.v).toBeNull();
+  });
+
+  it('en cuarentena no se puede importar (ni una copia sin cambios)', async () => {
+    const m = new MarcasMemoria();
+    m.v = '{dañada';
+    const c = new ControlImportacion(PL, m);
+    const a = new AlmacenControlado();
+    await c.revisarAlAbrir(a, async () => {});
+    await c.importarArchivo(a, copia, async () => {});
+    expect(c.obtener().fase).toBe('cuarentena');
+    expect(a.lotes).toBe(0);
+    expect(m.v).toBe('{dañada');
+  });
+});
+
+describe('F05: límite de la marca en bytes reales', () => {
+  async function respaldoConCargas(n: number) {
+    const origen = new AlmacenMemoria();
+    await origen.guardar('vehiculos', vehiculo());
+    const r = await exportarRespaldo(origen, T0);
+    const base = carga(T0, 30, 1000, false, { vehiculoId: 'v-1' });
+    // Ids válidos (≤ 64 caracteres) con caracteres de 3 bytes en UTF-8.
+    r.cargas = Array.from({ length: n }, (_, i) => ({ ...base, id: '€'.repeat(58) + String(i).padStart(6, '0') }));
+    return JSON.stringify(r);
+  }
+
+  it('una copia cuya marca cabe en caracteres pero no en bytes se rechaza antes de escribir', async () => {
+    const a = new AlmacenControlado();
+    const marcas = new MarcasMemoria();
+    const c = new ControlImportacion({ ...PL, preparacion: 60_000 }, marcas);
+    const texto = await respaldoConCargas(5000);
+    await c.importarArchivo(a, async () => texto, async () => {});
+    expect(resultado(c)!.texto).toBe(MENSAJE_MARCA_GRANDE);
+    expect(a.lotes).toBe(0);
+    expect(await a.listar('cargas')).toEqual([]);
+    expect(marcas.v).toBeNull();
+  }, 30_000);
+
+  it('una copia válida cerca del límite se importa completa', async () => {
+    const a = new AlmacenControlado();
+    const marcas = new MarcasMemoria();
+    let maxMarca = 0;
+    const original = marcas.escribir;
+    marcas.escribir = (x) => {
+      maxMarca = Math.max(maxMarca, bytesUtf8(x));
+      original(x);
+    };
+    const c = new ControlImportacion({ ...PL, preparacion: 60_000, escritura: 60_000 }, marcas);
+    const texto = await respaldoConCargas(4300);
+    await c.importarArchivo(a, async () => texto, async () => {});
+    expect(resultado(c)!.tipo).toBe('importado');
+    expect(maxMarca).toBeGreaterThan(0.95 * MAX_MARCA_BYTES);
+    expect(maxMarca).toBeLessThanOrEqual(MAX_MARCA_BYTES);
+    expect(await a.listar('cargas')).toHaveLength(4300);
+    expect(marcas.v).toBeNull();
+  }, 30_000);
 });

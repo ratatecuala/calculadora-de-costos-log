@@ -27,11 +27,18 @@ const ATRAS = "(function(){try{return typeof window.medicionAtras==='function'&&
 /** IndexedDB con fallos a pedido: window.__falloIDB = 'sin_espacio' | 'colgada' | 'sin_evento'. */
 function inyectar() {
   window.androidBridge = { postMessage() {} };
+  // Apertura de IndexedDB que nunca termina (F03): la petición no dispara ningún evento.
+  if (sessionStorage.getItem('colgarApertura')) IDBFactory.prototype.open = function () { return {}; };
   const original = IDBDatabase.prototype.transaction;
   IDBDatabase.prototype.transaction = function (cols, modo, ...resto) {
     if (modo !== 'readwrite' && window.__lecturasColgadas) {
       // Como en IndexedDB: las lecturas de las mismas colecciones esperan a la escritura pendiente.
-      return { error: null, objectStore: () => ({ get() { return {}; }, getAll() { return {}; } }) };
+      // `window.__soltarColgadas()` las termina más tarde con datos VIEJOS (vacíos), para probar que se descartan.
+      const reqs = [];
+      const t = { error: null, objectStore: () => ({ get() { const r = {}; reqs.push([r, undefined]); return r; }, getAll() { const r = {}; reqs.push([r, []]); return r; } }) };
+      (window.__colgadas ??= []).push(() => { for (const [r, v] of reqs) { r.result = v; r.onsuccess?.(); } t.oncomplete?.(); });
+      window.__soltarColgadas ??= () => { for (const f of window.__colgadas.splice(0)) f(); };
+      return t;
     }
     const fallo = modo === 'readwrite' ? window.__falloIDB : undefined;
     if (fallo === 'sin_evento') window.__lecturasColgadas = true;
@@ -42,6 +49,8 @@ function inyectar() {
       return t;
     }
     const t = original.call(this, cols, modo, ...resto);
+    // 'lecturas_tras_escribir' (F06): la escritura se confirma de verdad y desde ahí las lecturas se cuelgan.
+    if (fallo === 'lecturas_tras_escribir') t.addEventListener('complete', () => { window.__lecturasColgadas = true; });
     if (fallo !== 'sin_espacio') return t;
     const quota = new DOMException('Disk is full (simulado)', 'QuotaExceededError');
     setTimeout(() => { try { t.abort(); } catch {} }, 0);
@@ -192,11 +201,17 @@ test('marca dañada al abrir: cuarentena de solo lectura, exportación disponibl
     window.__exportado = null;
     window.Capacitor = {
       PluginHeaders: [
-        { name: 'Filesystem', methods: [{ name: 'writeFile', rtype: 'promise' }] },
+        { name: 'Filesystem', methods: [{ name: 'writeFile', rtype: 'promise' }, { name: 'stat', rtype: 'promise' }] },
         { name: 'Share', methods: [{ name: 'share', rtype: 'promise' }] },
       ],
       nativePromise: (plugin, metodo, opciones) => {
-        if (plugin === 'Filesystem' && metodo === 'writeFile') { window.__exportado = opciones.path; return Promise.resolve({ uri: 'file:///x' }); }
+        const tam = (window.__tamanos ??= {});
+        if (plugin === 'Filesystem' && metodo === 'writeFile') {
+          window.__exportado ??= opciones.path;
+          tam[opciones.path] = new TextEncoder().encode(opciones.data).length;
+          return Promise.resolve({ uri: 'file:///x' });
+        }
+        if (plugin === 'Filesystem' && metodo === 'stat') return Promise.resolve({ size: tam[opciones.path] ?? -1 });
         return Promise.resolve({});
       },
     };
@@ -209,7 +224,7 @@ test('marca dañada al abrir: cuarentena de solo lectura, exportación disponibl
   await p.locator('[data-exportar-cuarentena]').click();
   await p.waitForFunction(() => window.__exportado !== null, null, { timeout: 10_000 });
   assert.match(await p.evaluate(() => window.__exportado), /^Medición\/respaldo-medicion-revision-.*\.json$/);
-  await p.locator('[data-aviso-exportacion]').waitFor();
+  await p.locator('[data-aviso-exportacion]').getByText(/^Guardado en Documentos\/Medición\/respaldo-medicion-revision-/).waitFor();
   await p.locator('[data-importacion-recomprobar]').click();
   await p.locator('[data-importacion-cuarentena]').waitFor();
   assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), '{dañada');
@@ -239,3 +254,50 @@ test('con vehículo: navegar desarma la salida pendiente; dos Atrás rápidos de
   await p.locator('.m-nav').getByRole('button', { name: 'Combustible' }).click();
   assert.deepEqual(await p.evaluate(`[${ATRAS}, ${ATRAS}]`), [true, true], 'Sección → Inicio → aviso, sin salir');
 });
+
+// ---------- Auditoría independiente de Codex sobre 9a0d505 (F03, F06) ----------
+
+test('F03: abrir IndexedDB se cuelga: el aviso aparece igual (el plazo empieza antes de abrir)', { timeout: 60_000 }, async (t) => {
+  const p = await abrir(t);
+  await p.evaluate(() => sessionStorage.setItem('colgarApertura', '1'));
+  await p.reload();
+  await p.locator('[data-cargando]').waitFor();
+  await p.locator('[data-carga-lenta]').waitFor({ timeout: 30_000 });
+  await p.evaluate(() => sessionStorage.removeItem('colgarApertura'));
+});
+
+test('F03: al abrir, la reconciliación colgada deja el estado visible y recuperable sin datos cargados', { timeout: 60_000 }, async (t) => {
+  const p = await abrir(t);
+  const marca = JSON.stringify({ v: 1, iniciada: 'x', r: [['vehiculos', 'no-existe', null, 'a'.repeat(32)]] });
+  await p.evaluate((m) => { localStorage.setItem('medicion.importacionPendiente', m); sessionStorage.setItem('colgarLecturas', '1'); }, marca);
+  await p.addInitScript(() => { if (sessionStorage.getItem('colgarLecturas')) window.__lecturasColgadas = true; });
+  await p.reload();
+  await p.locator('[data-importacion-incierta]').waitFor({ timeout: 30_000 });
+  assert.equal(await p.locator('[data-cargando]').count(), 1, 'Los datos siguen sin cargar');
+  assert.equal(await p.locator('.m-nav').count(), 0, 'Sin navegación ni pantallas editables');
+  assert.equal(await atras(p), true, 'Atrás retenido');
+  // Al soltarse las lecturas, «Comprobar de nuevo» reconcilia (rollback demostrado) y la app carga.
+  await p.evaluate(() => { sessionStorage.removeItem('colgarLecturas'); window.__lecturasColgadas = false; });
+  await p.reload();
+  await p.locator('[data-resultado-reapertura]').waitFor();
+  assert.equal(await p.evaluate(() => localStorage.getItem('medicion.importacionPendiente')), null);
+});
+
+test('F06: una recarga vencida con datos en pantalla se descarta y la pantalla pide actualizar', { timeout: 60_000 }, async (t) => {
+  const p = await abrir(t);
+  await p.getByRole('button', { name: 'Restaurar una copia de seguridad' }).click();
+  await p.evaluate(() => { window.__falloIDB = 'lecturas_tras_escribir'; });
+  await importar(p);
+  await p.locator('[data-pantalla-desactualizada]').waitFor({ timeout: 30_000 });
+  assert.equal(await p.locator('.m-nav').count(), 0, 'Sin editar hasta actualizar');
+  // La lectura vencida termina más tarde con datos VIEJOS (vacíos): se descarta, no vuelve al alta.
+  await p.evaluate(() => { window.__falloIDB = undefined; window.__lecturasColgadas = false; window.__soltarColgadas(); });
+  await p.waitForTimeout(500);
+  assert.equal(await p.locator('[data-pantalla-desactualizada]').count(), 1, 'La lectura vencida no se aplicó');
+  assert.equal(await p.locator('[data-alta]').count(), 0, 'Los datos viejos (sin vehículos) no pisaron la pantalla');
+  await p.locator('[data-actualizar-pantalla]').click();
+  await p.getByRole('button', { name: 'Ir al inicio' }).click(); // ya con los datos importados
+  await p.locator('.m-nav').waitFor();
+  assert.equal(await p.locator('[data-pantalla-desactualizada]').count(), 0);
+});
+

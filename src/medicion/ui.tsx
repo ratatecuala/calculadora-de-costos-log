@@ -92,28 +92,63 @@ export function Confirmar(props: { texto: ReactNode; si: string; onSi: () => voi
 }
 
 /**
- * Descarga un archivo generado en el dispositivo (sin red). En la app Android lo guarda en
- * Documentos/Medición y abre la hoja de compartir (`plataforma.ts`); el aviso confirma dónde quedó.
+ * Resultado TIPADO de exportar un archivo (auditoría F02). Solo «guardado» prueba una copia recuperable:
+ * - guardado: en la app, el archivo quedó en Documentos/Medición y se verificó (aunque luego se cancele Compartir);
+ * - por_confirmar: el navegador solo SOLICITÓ la descarga, o en la app solo hubo un temporal que se compartió;
+ *   la persona confirma si quedó guardado;
+ * - cancelado: en la app solo hubo un temporal y se canceló Compartir (fuera de la app no quedó nada);
+ * - error: no se pudo generar ni guardar.
  */
-export function descargar(nombre: string, contenido: string, tipo: string): void {
-  if (esNativo()) {
-    void guardarArchivoNativo(nombre, contenido).then(
-      (ruta) => avisarExportacion(ruta ? `Guardado en ${ruta}.` : `${nombre} quedó listo para enviar o guardar.`),
-      (err: unknown) => avisarExportacion(`No se pudo guardar ${nombre}: ${err instanceof Error ? err.message : 'error desconocido'}. Revisa el espacio libre e inténtalo de nuevo.`),
-    );
-    return;
-  }
-  const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+export type ResultadoExportacion = { tipo: 'guardado' | 'por_confirmar' | 'cancelado' | 'error'; texto: string };
+
+/** Puerto de exportación (sustituible en pruebas). */
+export const puertoExportacion = {
+  nativo: esNativo,
+  guardarNativo: guardarArchivoNativo,
+  descargarNavegador(nombre: string, contenido: string, tipo: string): void {
+    const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  },
+};
+
+/**
+ * Exporta un archivo generado en el dispositivo (sin red) y avisa en la página qué pasó. Nunca rechaza:
+ * devuelve el resultado tipado para que quien llama decida (p. ej. anotar la fecha de la copia solo si «guardado»).
+ */
+export async function descargar(nombre: string, contenido: string, tipo: string): Promise<ResultadoExportacion> {
+  const r = await exportarArchivo(nombre, contenido, tipo);
+  avisarExportacion(r.texto);
+  return r;
 }
 
-/** Aviso breve, en la página (nunca alert()), del resultado de una exportación en la app Android. */
+async function exportarArchivo(nombre: string, contenido: string, tipo: string): Promise<ResultadoExportacion> {
+  if (!puertoExportacion.nativo()) {
+    try {
+      puertoExportacion.descargarNavegador(nombre, contenido, tipo);
+    } catch {
+      return { tipo: 'error', texto: `No se pudo descargar ${nombre}. Inténtalo de nuevo.` };
+    }
+    return { tipo: 'por_confirmar', texto: `Descarga de ${nombre} solicitada: comprueba que quedó en tu carpeta de Descargas.` };
+  }
+  let r;
+  try {
+    r = await puertoExportacion.guardarNativo(nombre, contenido);
+  } catch (err) {
+    return { tipo: 'error', texto: `No se pudo guardar ${nombre}: ${err instanceof Error ? err.message : 'error desconocido'}. Revisa el espacio libre e inténtalo de nuevo.` };
+  }
+  if (r.documentos) return { tipo: 'guardado', texto: `Guardado en ${r.documentos}.` };
+  if (r.compartir === 'resuelto') return { tipo: 'por_confirmar', texto: `${nombre} se envió desde un archivo temporal: comprueba que quedó guardado donde lo enviaste.` };
+  if (r.compartir === 'cancelado') return { tipo: 'cancelado', texto: `No se guardó ${nombre}: no se pudo dejar en Documentos y se canceló el envío.` };
+  return { tipo: 'error', texto: `No se pudo guardar ${nombre} en Documentos ni abrir el envío. Revisa el espacio libre e inténtalo de nuevo.` };
+}
+
+/** Aviso breve, en la página (nunca alert()), del resultado de una exportación. */
 function avisarExportacion(texto: string): void {
   let el = document.querySelector<HTMLElement>('[data-aviso-exportacion]');
   if (!el) {

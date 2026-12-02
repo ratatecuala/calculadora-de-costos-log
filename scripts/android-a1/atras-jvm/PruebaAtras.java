@@ -78,8 +78,44 @@ public class PruebaAtras {
             comprobar(a.salidas == 0 && w.pendientes.size() == 2, "dos Atrás rápidos quedan en cola, en orden");
             w.entregarPendientes();
             comprobar(a.salidas == 1, "dos «salir» seguidos producen una sola salida");
+            w.diferir = false;
+            w.pagina = js -> "\"atendido\"";
             atras(a);
-            comprobar(w.evaluados.size() == 2, "tras pedir la salida no se consulta de nuevo hasta volver a primer plano");
+            comprobar(w.evaluados.size() == 3 && a.salidas == 1, "F09: si la salida delegada no ocurre (sin onResume), el siguiente Atrás se consulta y se atiende: nada queda retenido");
+        }
+        { // F07: respuesta pedida antes de pasar a segundo plano y entregada tras volver
+            WebView w = pagina("salir");
+            w.diferir = true;
+            MainActivity a = abrir(w);
+            atras(a);
+            a.onResume();
+            w.entregarPendientes();
+            comprobar(a.salidas == 0, "F07: una respuesta de un ciclo anterior (antes de onResume) se descarta: no hace salir");
+            w.pagina = js -> "\"atendido\"";
+            atras(a); w.entregarPendientes();
+            comprobar(a.salidas == 0 && w.evaluados.size() == 2, "F07: tras descartarla, el Atrás siguiente se consulta normalmente");
+        }
+        { // F07: respuestas de la consulta anterior a una salida (cola con «salir» y luego «error»)
+            WebView w = pagina("salir", "error", "error");
+            w.diferir = true;
+            MainActivity a = abrir(w);
+            atras(a); atras(a); atras(a);
+            w.entregarPendientes();
+            comprobar(a.salidas == 1, "F07: las respuestas pendientes de antes de la salida no cuentan como errores nuevos");
+        }
+        { // F08: el conteo de errores empieza de cero en cada ciclo
+            MainActivity a = abrir(pagina("error", "error"));
+            atras(a);
+            a.onResume();
+            atras(a);
+            comprobar(a.salidas == 0, "F08: un error antes y otro después de volver a primer plano no suman dos seguidos");
+        }
+        { // F08: dentro del mismo ciclo se mantiene la política de dos errores seguidos
+            MainActivity a = abrir(pagina("error", "error", "error"));
+            atras(a); atras(a);
+            comprobar(a.salidas == 1, "F08: dos errores seguidos en el mismo ciclo dejan salir");
+            atras(a);
+            comprobar(a.salidas == 1, "F08: tras salir, el ciclo nuevo empieza sin errores previos (un error se retiene)");
         }
         { // Pulsaciones rápidas atendidas en diferido: retroceden dos pasos
             WebView w = pagina("atendido", "atendido");

@@ -119,7 +119,7 @@ Cámara, OCR, GPS, mapas, Supabase, cuentas, firma de publicación, Play Store y
 
 ## 7. Correcciones posteriores a las APK aprobadas (01-12-2026)
 
-Encargo del propietario: corregir dos hallazgos de Codex en una rama independiente (`claude/project-thread-n0vi8z`), sin modificar `1a4ea72` ni las APK, el motor económico, los históricos ni las fórmulas. No incluye Modo Ruta ni dependencias nuevas, y no se compila. La primera entrega (`e8f6db3`) recibió la [auditoría de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7331924176); la segunda (`1d90291`) recibió [observaciones finales](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7332675713) (02-12-2026). Esta sección describe el estado después de resolver ambas.
+Encargo del propietario: corregir dos hallazgos de Codex en una rama independiente (`claude/project-thread-n0vi8z`), sin modificar `1a4ea72` ni las APK, el motor económico, los históricos ni las fórmulas. No incluye Modo Ruta ni dependencias nuevas, y no se compila. La primera entrega (`e8f6db3`) recibió la [auditoría de GPT](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7331924176); la segunda (`1d90291`) recibió [observaciones finales](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7332675713) (02-12-2026). La tercera (`9a0d505`) pasó la [auditoría independiente de Codex](https://github.com/ratatecuala/calculadora-de-costos-log/pull/67#issuecomment-7351197991) (hallazgos F01–F09); el propietario autorizó corregir F01–F08 y preparar la validación de F09 (§7.4). Esta sección describe el estado después de resolverlo todo.
 
 ### 7.1 Atrás nativo
 
@@ -144,7 +144,7 @@ Encargo del propietario: corregir dos hallazgos de Codex en una rama independien
 | Recarga de pantalla | 15 s | La copia ya está escrita: se dice así y se sugiere reabrir. |
 | Reconciliación | 15 s | Sigue incierto (no se afirma nada). |
 
-- **Antes de escribir** se guarda una marca compacta (`localStorage`, como máximo 1 MB) con cada registro que se escribirá: colección, id, huella **anterior** (o ninguna si no existía) y huella **nueva**. La huella es SHA-256 canónica de 128 bits que incluye los **bytes** de las fotos, no solo su tamaño. Caben al menos **8.000** registros nuevos o cambiados; si la marca no cabe o no se puede guardar, no se escribe nada y se explica en español.
+- **Antes de escribir** se guarda una marca compacta (`localStorage`, como máximo 1 MB) con cada registro que se escribirá: colección, id, huella **anterior** (o ninguna si no existía) y huella **nueva**. La huella es SHA-256 canónica de 128 bits que incluye los **bytes** de las fotos, no solo su tamaño. El límite se mide en **bytes UTF-8 reales**. Con cualquier id válido caben al menos **2.000** registros nuevos o cambiados (peor caso: ids de 64 caracteres que JSON escapa), y con los ids UUID que crea la app, unos 8.000. Si la marca no cabe, o la cuota real la rechaza, no se escribe nada y se explica en español. Un lote vacío (copia ya presente) no escribe marca ni abre transacción.
 - **Mientras está ocupada o incierta:**
   - el controlador es único para toda la app, así que cambiar de pantalla no pierde el bloqueo ni el resultado;
   - `AlmacenExclusivo` rechaza cualquier otra escritura;
@@ -152,16 +152,48 @@ Encargo del propietario: corregir dos hallazgos de Codex en una rama independien
   - no admite otra importación y retiene el Atrás.
 - **Reconciliación:** compara la huella actual de cada registro con la anterior y la nueva. Todos con la nueva: completa. Todos con la anterior: no se importó nada. Cualquier otra mezcla (o un registro que no coincide con ninguna) es **parcial o inconsistente**. En IndexedDB, esas lecturas esperan a que termine la escritura pendiente. Se puede pedir con «Comprobar de nuevo». Al **reabrir** la herramienta se hace sola con la marca, antes de cargar los datos, y el resultado se muestra en la pantalla de inicio.
 - **Cuarentena (parcial, inconsistente o marca ilegible):** nunca se dice «nada importado» ni se borra la marca. La app queda en **solo lectura** (sin importar, sin escribir y con el Atrás retenido), muestra un diagnóstico (cuántos registros quedaron nuevos, anteriores o desconocidos) y ofrece **exportar una copia de este dispositivo** para revisión, que no escribe nada, y «Comprobar de nuevo».
-- **Arranque:** las recargas se aplican en orden (una respuesta vieja no pisa a una nueva). Si la reconciliación o la carga inicial tardan más de 20 s, «Cargando…» se reemplaza por un aviso visible con qué hacer.
+- **Arranque:** la reconciliación termina **antes** de cargar los datos. El aviso de 20 s cuenta desde **antes de abrir** IndexedDB, así que también cubre una apertura que no termina. Si la importación queda incierta o en cuarentena sin datos cargados, su panel (comprobar, exportar) se muestra igual, sin pantallas editables.
+- **Recargas:** se aplican en orden y solo con la app montada. Con datos en pantalla, una recarga que pasa 15 s queda **vencida** aunque no empiece otra: su resultado se descarta y la pantalla pasa a «no está al día», sin editar, hasta que «Actualizar ahora» termine bien. Esto evita mostrar datos viejos; no implica que se hayan perdido datos guardados.
 
-### 7.3 Pruebas
+### 7.3 Exportación con resultado verificado (F02)
+
+`descargar` devuelve un resultado tipado y siempre avisa en la página. Lo usan las 6 exportaciones (copia de seguridad, viajes, cargas, comparación, paquete para la CLI y estado en cuarentena).
+
+| Resultado | Cuándo | Fecha de la última copia |
+|---|---|---|
+| guardado | App: el archivo quedó en Documentos/Medición y se **verificó** (existe y tiene el tamaño esperado). Cancelar Compartir después no lo invalida. | Se anota |
+| por_confirmar | Navegador: la descarga solo se **solicitó**. App: solo hubo un temporal y se compartió. | Solo si la persona confirma «Sí, la tengo guardada» |
+| cancelado | App: solo temporal y se canceló Compartir. | No |
+| error | No se pudo escribir ni compartir. | No |
+
+La fecha se anota leyendo los ajustes **guardados** en ese momento (no los de la pantalla), así que no pisa otro cambio. Si anotarla falla, se informa aparte: la copia sigue guardada.
+
+### 7.4 Auditoría independiente de Codex sobre `9a0d505` (02-12-2026)
+
+| Hallazgo | Corrección |
+|---|---|
+| F01 Cuarentena liberada al recomprobar; marca ausente o ilegible tomada como desenlace | «Comprobar de nuevo» no sale del bloqueo mientras comprueba. Usa la marca si es legible y, si no, el último resumen conocido en memoria. Solo sale con todo importado o todo como antes. Sin ninguna evidencia, la cuarentena sigue: **no hay salida automática**, y desbloquear sin evidencia requiere una decisión del propietario. |
+| F02 Exportación sin resultado verificado | §7.3. |
+| F03 Plazo del arranque después de abrir; reconciliación en paralelo a la carga | §7.2, «Arranque». |
+| F04 Lote vacío escribía una marca `r: []` que luego se leía como dañada | Ni marca ni transacción; una marca vacía ya existente se reconcilia como completa. |
+| F05 Límite medido en unidades UTF-16; garantía universal de 8.000 | §7.2, «Antes de escribir». |
+| F06 Lectura vencida aplicable más tarde | §7.2, «Recargas». |
+| F07 Respuestas nativas de otro ciclo | Cada respuesta va ligada a su ciclo y su consulta. El ciclo cambia al volver a primer plano y al delegar la salida; las respuestas de un ciclo anterior se descartan. |
+| F08 Errores contados entre ciclos | El conteo empieza de cero en cada ciclo. Dentro del mismo ciclo se mantiene la regla de dos errores seguidos. |
+| F09 Salida delegada que no ocurre | Tras delegar en Android no queda nada retenido: si la app sigue en primer plano, el siguiente Atrás se consulta como cualquier otro. Probado en JVM con stubs; **POR VALIDAR en Android** (gesto predictivo cancelado, raíz de tarea en API 33 a 36). No se afirma un fallo real en Android. |
+
+### 7.5 Pruebas
 
 | Prueba | Qué cubre | Resultado |
 |---|---|---|
 | `tests/medicion-a1-atras-respaldo.test.ts` (20) | Contrato nativo, decisión JS (bloqueo, errores, desarme, reloj, alta inicial y edición), `guardarLote` (abort confirmado o sin evento, commit tardío, causa de petición) y `AlmacenExclusivo` | Verde (local) |
-| `tests/medicion-a1-importacion.test.ts` (25) | Etapas y plazos, guardia contra escrituras tardías, marca (tamaño, 8.000 registros, 20.000 rechazados sin escribir, dañada o ilegible), huellas (fotos del mismo tamaño y distinto contenido), incierto (reintento bloqueado, commit o abort tardío, comprobar), reapertura (completa, nada, parcial), cuarentena, conflictos | Verde (local) |
-| `scripts/android-a1/atras-jvm/ejecutar.sh` (14) | `MainActivity` + `ControlAtras` compilados contra stubs de androidx y Capacitor: atendido, salir, ausente, error, nulo, pulsaciones en cola, `onResume`, sin WebView | Verde (local; también dentro de vitest si hay `javac`) |
-| `scripts/android-a1/atras-importacion.mjs` (9, Chromium Pixel 7) | App real con nativo simulado: pasos del alta, restaurar, desarme al navegar, sin espacio, colgada, incierto, reapertura, marca dañada en cuarentena con exportación, arranque con lecturas colgadas | Verde (local) |
+| `tests/medicion-a1-importacion.test.ts` (36) | Etapas y plazos, guardia contra escrituras tardías, marca (bytes UTF-8, 2.000 en el peor caso, copia válida al 95 % del límite, rechazo en bytes antes de escribir, dañada o ilegible), huellas, incierto, reapertura, cuarentena (bloqueo mientras comprueba, marca perdida o dañada, sin evidencia, plazo), lote vacío, conflictos | Verde (local) |
+| `tests/medicion-a1-exportacion.test.ts` (13) | F02: Documentos verificado o no, temporal, envío resuelto, cancelado o con error, navegador, fecha sin pisar ajustes y su fallo | Verde (local) |
+| `scripts/android-a1/atras-jvm/ejecutar.sh` (20) | `MainActivity` + `ControlAtras` contra stubs de androidx y Capacitor: atendido, salir, ausente, error, nulo, pulsaciones en cola, `onResume`, sin WebView, F07 a F09 | Verde (local; también dentro de vitest si hay `javac`) |
+| `scripts/android-a1/atras-importacion.mjs` (12, Chromium Pixel 7) | App real con nativo simulado: alta, restaurar, desarme, sin espacio, colgada, incierto, reapertura, cuarentena con exportación verificada, arranque colgado (apertura, lecturas, reconciliación) y recarga vencida que termina con datos viejos | Verde (local) |
+| `scripts/ci-medicion/navegador.sh` (e2e de Codex) | 147 comprobaciones; la copia en el navegador se anota al confirmar | Verde (local) |
+
+**Controles negativos.** Contra `9a0d505` fallan 23 pruebas unitarias nuevas (en parte porque faltan las funciones nuevas), 4 de la JVM (F07, F08 y F09) y 3 de navegador (F03 y F06). Las demás pruebas nuevas protegen comportamiento que ya era correcto.
 
 **Límites.** Las pruebas JVM usan stubs: modelan el despachador de androidx, no lo ejecutan. Queda **POR VALIDAR** en dispositivos, con una APK nueva que requiere autorización:
 - botones y gestos en API 33 a 36;

@@ -11,9 +11,13 @@ import java.util.function.Consumer;
  * - "salir": la herramienta pidió salir (segundo Atrás en Inicio) → comportamiento normal de Android;
  * - "ausente": la página todavía no instaló el manejador (cargando) → comportamiento normal;
  * - "error" u otra respuesta: se retiene el Atrás, para no salir en medio de una operación; si el siguiente
- *   Atrás vuelve a fallar, se sale (que un error no deje atrapada a la persona).
- * Las respuestas llegan en el orden de las pulsaciones. Tras pedir la salida se ignoran las respuestas
- * pendientes hasta que la app vuelve a primer plano ({@link #alReanudar()}).
+ *   Atrás DEL MISMO CICLO vuelve a fallar, se sale (que un error no deje atrapada a la persona).
+ *
+ * Ciclos (auditoría F07–F09): cada respuesta queda ligada al ciclo y a la consulta que la pidió. Un ciclo
+ * termina al pedir la salida y al volver a primer plano ({@link #alReanudar()}); las respuestas de un ciclo
+ * anterior se descartan, y el conteo de errores empieza de cero en cada ciclo. Tras delegar la salida en
+ * Android no queda nada retenido: si la salida no ocurre (delegación cancelada), el siguiente Atrás se
+ * vuelve a consultar como cualquier otro.
  */
 final class ControlAtras {
 
@@ -27,7 +31,10 @@ final class ControlAtras {
 
     private final Runnable salir;
     private Web web;
-    private boolean saliendo;
+    private int ciclo;
+    private int ultimaConsulta;
+    private int ultimaRespondida;
+    private boolean delegando;
     private boolean errorAnterior;
 
     ControlAtras(Runnable salir) {
@@ -39,21 +46,24 @@ final class ControlAtras {
     }
 
     void alReanudar() {
-        saliendo = false;
+        nuevoCiclo();
     }
 
     void alPulsar() {
-        if (saliendo) return;
+        if (delegando) return; // Atrás reentrante mientras Android ejecuta la salida delegada
         Web w = web;
         if (w == null) {
             pedirSalida();
             return;
         }
-        w.evaluar(CONSULTA, this::alResponder);
+        final int c = ciclo;
+        final int q = ++ultimaConsulta;
+        w.evaluar(CONSULTA, r -> alResponder(c, q, r));
     }
 
-    void alResponder(String json) {
-        if (saliendo) return;
+    void alResponder(int c, int q, String json) {
+        if (c != ciclo || q <= ultimaRespondida) return; // respuesta obsoleta (otro ciclo o fuera de orden)
+        ultimaRespondida = q;
         String r = json == null ? "" : json.replace("\"", "").trim();
         switch (r) {
             case "atendido":
@@ -61,12 +71,10 @@ final class ControlAtras {
                 return;
             case "salir":
             case "ausente":
-                errorAnterior = false;
                 pedirSalida();
                 return;
             default:
                 if (errorAnterior) {
-                    errorAnterior = false;
                     pedirSalida();
                 } else {
                     errorAnterior = true;
@@ -74,8 +82,19 @@ final class ControlAtras {
         }
     }
 
+    private void nuevoCiclo() {
+        ciclo++;
+        errorAnterior = false;
+        ultimaRespondida = ultimaConsulta; // lo pedido antes queda sin efecto
+    }
+
     private void pedirSalida() {
-        saliendo = true;
-        salir.run();
+        nuevoCiclo();
+        delegando = true;
+        try {
+            salir.run();
+        } finally {
+            delegando = false;
+        }
     }
 }

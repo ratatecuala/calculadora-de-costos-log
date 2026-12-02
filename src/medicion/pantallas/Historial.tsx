@@ -7,8 +7,9 @@ import { distanciaViaje } from '../calculos';
 import { aliasPresentacion, FORMATO_ANTERIOR, informeViaje, paqueteMedicion } from '../campo';
 import { LEYENDA_OBJETIVOS, OBJETIVOS_12, resumenObjetivos, type ResumenObjetivos } from '../objetivos';
 import { cargasCsv, comparacionCsv, viajesCsv } from '../exportar';
-import type { Uso, Viaje } from '../modelo';
-import { esAnterior } from '../modelo';
+import type { Ajustes, Uso, Viaje } from '../modelo';
+import { AJUSTES_INICIALES, esAnterior } from '../modelo';
+import type { Almacen } from '../almacen';
 import { exportarRespaldo, guardarPresupuesto } from '../repositorio';
 import { anular, huellaCorta } from '../sello';
 import { diasDesde, isoLocal } from '../tiempo';
@@ -18,6 +19,15 @@ import { ImportarCopia } from './Respaldo';
 
 const CSV = 'text/csv;charset=utf-8';
 const JSON_T = 'application/json;charset=utf-8';
+
+/**
+ * Anota la fecha de la última copia leyendo los ajustes GUARDADOS en ese momento (no los de la pantalla),
+ * para no pisar un cambio de ajustes hecho entre tanto. Solo cambia `ultimaCopia` y `editadoEl`.
+ */
+export async function anotarUltimaCopia(a: Almacen, ahora: string): Promise<void> {
+  const actual = (await a.obtener<Ajustes>('ajustes', 'ajustes')) ?? { ...structuredClone(AJUSTES_INICIALES), editadoEl: ahora };
+  await a.guardar('ajustes', { ...actual, ultimaCopia: ahora, editadoEl: ahora });
+}
 
 export function PantallaHistorial({ persistente }: { persistente: boolean | null }) {
   const { a, d, recargar, avisar } = useCtx();
@@ -31,6 +41,8 @@ export function PantallaHistorial({ persistente }: { persistente: boolean | null
   const [borrar, setBorrar] = useState(false);
   const [paquete, setPaquete] = useState<string | null>(null);
   const [objetivos, setObjetivos] = useState<ResumenObjetivos | null>(null);
+  /** La copia se descargó o envió, pero nada prueba que quedó guardada: lo confirma la persona. */
+  const [copiaPorConfirmar, setCopiaPorConfirmar] = useState(false);
 
   if (ficha) return <FichaViaje viajeId={ficha} onVolver={() => setFicha(null)} />;
 
@@ -44,12 +56,33 @@ export function PantallaHistorial({ persistente }: { persistente: boolean | null
   const alias = aliasPresentacion(d.viajes.map((v) => ({ id: v.id, alias: v.codigo })));
   const aliasVeh = aliasPresentacion(d.vehiculos.map((v) => ({ id: v.id, alias: v.alias })));
 
+  // La fecha de la copia se anota SOLO con una copia recuperable: guardada y verificada, o confirmada.
+  const anotarCopia = async () => {
+    setCopiaPorConfirmar(false);
+    try {
+      await anotarUltimaCopia(a, isoLocal());
+    } catch {
+      avisar('La copia quedó guardada, pero no se pudo anotar su fecha en este dispositivo.');
+      return;
+    }
+    try {
+      await recargar();
+    } catch {
+      /* la app ya muestra que la pantalla no está al día */
+    }
+  };
   const exportarCopia = async () => {
-    const r = await exportarRespaldo(a, isoLocal(), conFotos);
-    descargar(`respaldo-medicion-${hoy}.json`, JSON.stringify(r), JSON_T);
-    await a.guardar('ajustes', { ...d.ajustes, ultimaCopia: isoLocal(), editadoEl: isoLocal() });
-    await recargar();
-    avisar('Copia de seguridad exportada');
+    setCopiaPorConfirmar(false);
+    let r;
+    try {
+      r = await exportarRespaldo(a, isoLocal(), conFotos);
+    } catch {
+      avisar('No se pudieron leer los datos para la copia. No se guardó nada. Inténtalo de nuevo.');
+      return;
+    }
+    const res = await descargar(`respaldo-medicion-${hoy}.json`, JSON.stringify(r), JSON_T);
+    if (res.tipo === 'guardado') await anotarCopia();
+    else if (res.tipo === 'por_confirmar') setCopiaPorConfirmar(true);
   };
 
   return (
@@ -107,6 +140,19 @@ export function PantallaHistorial({ persistente }: { persistente: boolean | null
             Guardar copia
           </button>
         </div>
+        {copiaPorConfirmar ? (
+          <div className="m-confirmar" data-copia-por-confirmar>
+            <p>¿La copia quedó guardada? Búscala donde la descargaste o enviaste. La fecha de la última copia se anota solo cuando lo confirmas.</p>
+            <div className="m-fila m-envolver">
+              <button type="button" className="m-btn m-btn-primario" data-confirmar-copia onClick={() => void anotarCopia()}>
+                Sí, la tengo guardada
+              </button>
+              <button type="button" className="m-btn" onClick={() => setCopiaPorConfirmar(false)}>
+                No
+              </button>
+            </div>
+          </div>
+        ) : null}
         <ImportarCopia />
       </section>
 
@@ -230,13 +276,13 @@ export function PantallaHistorial({ persistente }: { persistente: boolean | null
         <h2>Exportar</h2>
         <p className="m-nota">CSV para Excel (UTF-8, separador «;», coma decimal). Las fotos nunca se exportan aquí.</p>
         <div className="m-fila m-envolver">
-          <button type="button" className="m-btn m-btn-sec" data-exportar="viajes" onClick={() => descargar('viajes.csv', viajesCsv(datos), CSV)}>
+          <button type="button" className="m-btn m-btn-sec" data-exportar="viajes" onClick={() => void descargar('viajes.csv', viajesCsv(datos), CSV)}>
             viajes.csv
           </button>
-          <button type="button" className="m-btn m-btn-sec" data-exportar="cargas" onClick={() => descargar('cargas.csv', cargasCsv(datos), CSV)}>
+          <button type="button" className="m-btn m-btn-sec" data-exportar="cargas" onClick={() => void descargar('cargas.csv', cargasCsv(datos), CSV)}>
             cargas.csv
           </button>
-          <button type="button" className="m-btn m-btn-sec" data-exportar="comparacion" onClick={async () => descargar('comparacion.csv', await comparacionCsv(datos), CSV)}>
+          <button type="button" className="m-btn m-btn-sec" data-exportar="comparacion" onClick={async () => void (await descargar('comparacion.csv', await comparacionCsv(datos), CSV))}>
             comparacion.csv
           </button>
           <button
@@ -246,7 +292,7 @@ export function PantallaHistorial({ persistente }: { persistente: boolean | null
             onClick={async () => {
               try {
                 const { paquete, excluidos } = await paqueteMedicion(datos);
-                descargar('paquete-medicion.json', JSON.stringify(paquete, null, 2), JSON_T);
+                void descargar('paquete-medicion.json', JSON.stringify(paquete, null, 2), JSON_T);
                 setPaquete(excluidos.length ? `Paquete con ${paquete.viajes.length} viaje(s). Fuera del paquete: ${excluidos.map((x) => `${x.codigo} (${x.motivo})`).join('; ')}.` : `Paquete con ${paquete.viajes.length} viaje(s).`);
               } catch (e) {
                 avisar(e instanceof Error ? e.message : 'No se pudo armar el paquete');

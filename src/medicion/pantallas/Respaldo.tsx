@@ -5,12 +5,12 @@
  * componente solo muestra el estado del controlador único: cambiar de pantalla no pierde ni el bloqueo ni
  * el resultado, y cada resultado se vuelve a anunciar aunque el texto se repita.
  */
-import { useSyncExternalStore } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 import { AlmacenExclusivo, type Almacen } from '../almacen';
 import { importacion, type Etapa } from '../importacion';
 import { exportarRespaldo } from '../repositorio';
 import { isoLocal } from '../tiempo';
-import { descargar, useCtx } from '../ui';
+import { Ctx, descargar } from '../ui';
 
 const ETAPAS: Record<Etapa, string> = {
   lectura: 'Leyendo el archivo…',
@@ -29,8 +29,18 @@ export function usarImportacion() {
   return useSyncExternalStore(importacion.suscribir, importacion.obtener, importacion.obtener);
 }
 
-export function ImportarCopia({ principal = false }: { principal?: boolean }) {
-  const { a, recargar, avisar } = useCtx();
+/** Lo que necesita el panel. Sin datos cargados (arranque), la app lo pasa directo: el panel no depende de ellos. */
+export interface EntornoImportacion {
+  a: Almacen;
+  recargar: () => Promise<void>;
+  avisar: (texto: string) => void;
+}
+
+export function ImportarCopia({ principal = false, entorno }: { principal?: boolean; entorno?: EntornoImportacion }) {
+  const c = useContext(Ctx);
+  const ent = entorno ?? c;
+  if (!ent) throw new Error('Contexto de medición no disponible');
+  const { a, recargar, avisar } = ent;
   const e = usarImportacion();
   const crudo = almacenDeImportacion(a);
   const ocupado = e.fase === 'en_curso' || e.fase === 'incierto' || e.fase === 'cuarentena';
@@ -84,18 +94,20 @@ export function ImportarCopia({ principal = false }: { principal?: boolean }) {
               type="button"
               className="m-btn m-btn-primario"
               data-exportar-cuarentena
+              disabled={e.comprobando}
               onClick={() => {
-                // Solo lectura: no registra la fecha de la copia ni escribe nada.
+                // Solo lectura: no anota la fecha de la copia ni escribe nada. Es el estado ACTUAL para revisión
+                // (puede incluir una importación a medias), no una copia de seguridad completa y fiable.
                 void exportarRespaldo(crudo, isoLocal(), true).then(
                   (r) => descargar(`respaldo-medicion-revision-${isoLocal().slice(0, 10)}.json`, JSON.stringify(r), 'application/json'),
-                  () => avisar('No se pudo leer los datos para exportarlos. Cierra y vuelve a abrir la herramienta.'),
+                  () => avisar('No se pudieron leer los datos para exportarlos. No se exportó nada. Cierra y vuelve a abrir la herramienta.'),
                 );
               }}
             >
-              Exportar copia de este dispositivo
+              Exportar el estado actual para revisión
             </button>
-            <button type="button" className="m-btn m-btn-sec" data-importacion-recomprobar onClick={() => void importacion.recomprobar(crudo, recargar)}>
-              Comprobar de nuevo
+            <button type="button" className="m-btn m-btn-sec" data-importacion-recomprobar disabled={e.comprobando} onClick={() => void importacion.recomprobar(crudo, recargar)}>
+              {e.comprobando ? 'Comprobando…' : 'Comprobar de nuevo'}
             </button>
           </div>
         </div>

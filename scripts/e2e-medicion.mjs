@@ -597,6 +597,9 @@ async function recorrido(browser, nombre, opciones, camino) {
   const todo = viajes.texto + cargas.texto + comp.texto + JSON.stringify(paq);
   check('ninguna exportación lleva fotos', !/data:image|fotoId|Exif/.test(todo));
   const respaldo = await descargar(page, page.locator('[data-respaldo-exportar]'));
+  // En el navegador la descarga solo queda solicitada (F02): la fecha se anota cuando la persona lo confirma.
+  await expect(page.locator('[data-ultima-copia]')).toContainText('Todavía no guardas una copia');
+  await page.locator('[data-confirmar-copia]').click();
   await expect(page.locator('[data-ultima-copia]')).toContainText('Última copia hace 0 días');
   ok++;
   // Importar la misma copia: fusión por id, sin duplicados.

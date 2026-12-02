@@ -37,7 +37,7 @@ export type EstadoImportacion =
   | { fase: 'conflictos'; texto: string; conflictos: string[] }
   | { fase: 'incierto'; texto: string }
   /** Reconciliación sin fundamento (parcial, inesperada o marca ilegible): bloqueo persistente, solo lectura. */
-  | { fase: 'cuarentena'; texto: string; diagnostico: string[] };
+  | { fase: 'cuarentena'; texto: string; diagnostico: string[]; comprobando?: true };
 
 export const MENSAJE_LECTURA = 'No se pudo leer el archivo elegido. No se importó nada.';
 export const MENSAJE_LECTURA_PLAZO = 'El archivo elegido no terminó de leerse a tiempo. No se importó nada. Vuelve a intentarlo.';
@@ -51,10 +51,24 @@ export const MENSAJE_INCONSISTENTE =
   'La comprobación no pudo confirmar en qué estado quedó la importación (encontró una parte de la copia o datos que no corresponden). Para proteger tus datos, la herramienta queda en solo lectura: no importes ni registres nada. Exporta una copia de este dispositivo con el botón de abajo y avisa para revisarla.';
 export const MENSAJE_MARCA_ILEGIBLE =
   'Hay una importación anterior sin confirmar que no se pudo comprobar (su registro está dañado o no se puede leer). Para proteger tus datos, la herramienta queda en solo lectura: exporta una copia de este dispositivo y avisa para revisarla.';
-/** Límite del registro de la importación en curso (localStorage tiene su propia cuota, aparte de IndexedDB). */
+/**
+ * Límite del registro de la importación en curso, en bytes UTF-8 reales (localStorage tiene su propia cuota,
+ * aparte de IndexedDB). Capacidad: depende de los ids. Con cualquier id válido (hasta 64 caracteres, aun los
+ * que JSON escapa a 6 bytes) caben al menos `REGISTROS_GARANTIZADOS`; con ids UUID, unos 8.000.
+ * Pasado el límite, o si la cuota real rechaza la marca, no se escribe nada.
+ */
 export const MAX_MARCA_BYTES = 1024 * 1024;
+export const REGISTROS_GARANTIZADOS = 2_000;
 export const MENSAJE_MARCA_GRANDE =
-  'Esta copia cambia demasiados registros para importarla de forma segura de una sola vez en este dispositivo (el límite seguro es de al menos 8.000 registros nuevos o cambiados). No se importó nada.';
+  'Esta copia cambia demasiados registros para importarla de forma segura de una sola vez en este dispositivo: el registro de seguridad de la importación superaría 1 MB. No se importó nada.';
+export const MENSAJE_SIN_EVIDENCIA =
+  'No queda un registro legible de la importación anterior, así que no hay base para comprobar en qué estado quedó. La herramienta sigue en solo lectura: exporta una copia de este dispositivo y avisa para revisarla.';
+export const MENSAJE_COMPROBACION_PLAZO = 'La comprobación no terminó a tiempo. La herramienta sigue en solo lectura; vuelve a intentarlo en un momento.';
+
+/** Bytes UTF-8 reales de un texto (no unidades UTF-16 de `length`). */
+export function bytesUtf8(texto: string): number {
+  return new TextEncoder().encode(texto).length;
+}
 export const MENSAJE_ANTERIOR_COMPLETA = 'La importación anterior, que había quedado sin confirmar, sí se guardó completa.';
 export const MENSAJE_ANTERIOR_NADA = 'La importación anterior, que había quedado sin confirmar, no se guardó: no se importó nada. Puedes volver a intentarlo.';
 
@@ -104,7 +118,7 @@ export async function huellaRegistro(r: unknown): Promise<string | null> {
   return ((await huellaCanonica(await canon(r))) as string).slice(0, LARGO_HUELLA);
 }
 
-/** Huellas de 128 bits (32 hex): suficientes para distinguir contenidos; en el peor caso caben 8.000 registros en la marca. */
+/** Huellas de 128 bits (32 hex): suficientes para distinguir contenidos y compactas para la marca. */
 export const LARGO_HUELLA = 32;
 
 /** Resumen compacto (ids y huellas, sin copiar los datos) con el estado anterior y el posterior de cada registro. */
@@ -153,7 +167,8 @@ export function leerMarca(texto: string): ResumenEscritura[] | null {
   try {
     const m = JSON.parse(texto) as { v?: unknown; r?: unknown };
     const h = (x: unknown) => typeof x === 'string' && x.length === LARGO_HUELLA && /^[0-9a-f]+$/.test(x);
-    if (m?.v !== 1 || !Array.isArray(m.r) || !m.r.length) return null;
+    // Una marca con `r: []` (lote vacío, escrita por 9a0d505) es legible: no hay nada que reconciliar.
+    if (m?.v !== 1 || typeof (m as { iniciada?: unknown }).iniciada !== 'string' || !Array.isArray(m.r)) return null;
     const out: ResumenEscritura[] = [];
     for (const e of m.r as unknown[]) {
       if (!Array.isArray(e) || e.length !== 4) return null;
@@ -236,6 +251,8 @@ export class ControlImportacion {
   private n = 0;
   private conflictosDe: Respaldo | null = null;
   private pendiente: { resumen: ResumenEscritura[]; recargar: () => Promise<void> } | null = null;
+  /** Último resumen conocido de una importación sin desenlace: sobrevive a que la marca desaparezca o se dañe. */
+  private evidencia: ResumenEscritura[] | null = null;
 
   constructor(
     private readonly plazos: Plazos = PLAZOS,
@@ -257,6 +274,7 @@ export class ControlImportacion {
   private reapertura = false;
   private terminar(tipo: TipoResultado, texto: string): void {
     this.pendiente = null;
+    this.evidencia = null;
     this.conflictosDe = null;
     const resultado = { tipo, texto, n: ++this.n, ...(this.reapertura ? { reapertura: true as const } : {}) };
     this.reapertura = false;
@@ -354,6 +372,8 @@ export class ControlImportacion {
 
   /** Escribe el lote. Si no queda escrito, deja fijado el estado (error o incierto) y se rechaza. */
   private async escribir(a: Almacen, escrituras: Escritura[], recargar: () => Promise<void>): Promise<'escrito'> {
+    // Lote vacío (todo igual): ni marca ni transacción; nada que pueda quedar a medias.
+    if (!escrituras.length) return 'escrito';
     // Estado anterior y previsto de cada registro, con plazo (solo lecturas: si vence, nada se escribe).
     let resumen: ResumenEscritura[];
     try {
@@ -363,7 +383,7 @@ export class ControlImportacion {
       throw new CanceladaAntesDeEscribir();
     }
     const marca = escribirMarca(resumen, new Date().toISOString());
-    if (marca.length > MAX_MARCA_BYTES) {
+    if (bytesUtf8(marca) > MAX_MARCA_BYTES) {
       this.terminar('error', MENSAJE_MARCA_GRANDE);
       throw new CanceladaAntesDeEscribir();
     }
@@ -385,6 +405,7 @@ export class ControlImportacion {
       }
       // Sin desenlace confirmado (o un almacén que no lo informa): reconciliar.
       this.pendiente = { resumen, recargar };
+      this.evidencia = resumen;
       this.fijar({ fase: 'incierto', texto: MENSAJE_INCIERTO_UI });
       if (err instanceof ErrorAlmacen && err.desenlace) void err.desenlace.then((d) => this.desenlaceTardio(resumen, d));
       void this.comprobar(a);
@@ -413,22 +434,51 @@ export class ControlImportacion {
       return; // sigue incierto: el mensaje ya ofrece comprobar de nuevo o reabrir
     }
     if (this.estado.fase !== 'incierto' || this.pendiente?.resumen !== resumen) return;
-    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico);
+    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico, resumen);
     this.borrarMarca();
     if (r.estado === 'completa') await this.recargarYTerminar(recargar, 'Importado: la comprobación encontró la copia completa.');
     else this.terminar('error', 'La comprobación encontró todo como estaba antes: no se importó nada. Puedes volver a intentarlo.');
   }
 
-  /** Bloqueo persistente: la marca se conserva (se vuelve a comprobar al reabrir) y no se admite escribir. */
-  private cuarentena(texto: string, diagnostico: string[]): void {
+  /**
+   * Bloqueo persistente: la marca se conserva (se vuelve a comprobar al reabrir), no se admite escribir y se
+   * guarda en memoria el último resumen conocido, por si la marca desaparece o se daña después.
+   */
+  private cuarentena(texto: string, diagnostico: string[], resumen: ResumenEscritura[] | null = null): void {
+    if (resumen) this.evidencia = resumen;
+    this.pendiente = null;
     this.fijar({ fase: 'cuarentena', texto, diagnostico });
   }
 
-  /** En cuarentena: vuelve a comprobar (p. ej. tras reabrir); solo sale con una reconciliación fundada. */
+  /**
+   * En cuarentena: vuelve a comprobar SIN salir del bloqueo mientras comprueba. Usa la marca si es legible y,
+   * si no, el último resumen conocido. Sale solo con una reconciliación fundada (todo importado o todo como
+   * antes); una marca ausente o ilegible sin otro resumen no prueba nada y la cuarentena sigue.
+   */
   async recomprobar(a: Almacen, recargar: () => Promise<void>): Promise<void> {
-    if (this.estado.fase !== 'cuarentena') return;
-    this.fijar({ fase: 'libre', resultado: null });
-    await this.revisarAlAbrir(a, recargar);
+    const e = this.estado;
+    if (e.fase !== 'cuarentena' || e.comprobando) return;
+    this.reapertura = true; // el panel de cuarentena desaparece al salir: el resultado se muestra en la app
+    this.fijar({ ...e, comprobando: true });
+    let resumen: ResumenEscritura[] | null = null;
+    try {
+      const m = this.marcas.leer();
+      if (m) resumen = leerMarca(m);
+    } catch {
+      /* se usa el resumen conocido, si lo hay */
+    }
+    resumen ??= this.evidencia;
+    if (!resumen) return this.cuarentena(MENSAJE_SIN_EVIDENCIA, e.diagnostico);
+    let r: Reconciliacion;
+    try {
+      r = await conPlazo(reconciliar(a, resumen), this.plazos.reconciliacion);
+    } catch {
+      return this.cuarentena(MENSAJE_COMPROBACION_PLAZO, e.diagnostico, resumen);
+    }
+    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico, resumen);
+    this.borrarMarca();
+    if (r.estado === 'completa') await this.recargarYTerminar(recargar, MENSAJE_ANTERIOR_COMPLETA);
+    else this.terminar('error', MENSAJE_ANTERIOR_NADA);
   }
 
   /** Al abrir la herramienta: si quedó una importación sin confirmar (la app se cerró), se reconcilia. */
@@ -451,10 +501,11 @@ export class ControlImportacion {
       r = await conPlazo(reconciliar(a, resumen), this.plazos.reconciliacion);
     } catch {
       this.pendiente = { resumen, recargar };
+      this.evidencia = resumen;
       this.fijar({ fase: 'incierto', texto: MENSAJE_INCIERTO_UI });
       return;
     }
-    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico);
+    if (r.estado === 'cuarentena') return this.cuarentena(MENSAJE_INCONSISTENTE, r.diagnostico, resumen);
     this.borrarMarca();
     if (r.estado === 'completa') await this.recargarYTerminar(recargar, MENSAJE_ANTERIOR_COMPLETA);
     else this.terminar('error', MENSAJE_ANTERIOR_NADA);
