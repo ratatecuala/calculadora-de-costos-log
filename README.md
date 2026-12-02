@@ -1,6 +1,6 @@
 # Calculadora y cotizador de fletes — nombre pendiente
 
-> **Investigaciones (02-12-2026):** [índice documental](docs/investigaciones/README.md), nueve informes y revisión GPT de rutas OSM. Sin aprobación de proveedor ni habilitación de D-A4. El estado vigente de A1 y Modo Ruta se consulta en PR #67 y #69.
+> **Investigaciones (02-12-2026):** [índice documental](docs/investigaciones/README.md), diez informes y revisiones GPT de rutas OSM y C-2. Sin aprobación de proveedor ni habilitación de D-A4. El estado vigente de A1 y Modo Ruta se consulta en PR #67 y #69.
 
 > **Tercera ronda (26-11-2026):** [consolidación y auditoría GPT](docs/33-tercera-ronda-fase-0.md). #55/#56 CI verificadas; #57 integración y acceso privado pendientes; #12 objetivos iniciales aprobados con calendario flexible. No autoriza despliegue.
 
