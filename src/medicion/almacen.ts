@@ -116,23 +116,100 @@ export class AlmacenIndexedDB implements Almacen {
   async borrarTodo(): Promise<void> {
     for (const c of COLECCIONES) await this.tx(c, 'readwrite', (s) => s.clear());
   }
-  /** Una sola transacción `readwrite` sobre todas las colecciones afectadas: si una escritura falla, se aborta entera. */
-  guardarLote(escrituras: Escritura[]): Promise<void> {
+  /**
+   * Una sola transacción `readwrite` sobre todas las colecciones afectadas: si una escritura falla, se aborta
+   * entera. La promesa SIEMPRE termina (hallazgo de Codex: con poco espacio la importación podía quedar sin
+   * respuesta): si la transacción no termina en `plazoMs`, se aborta (IndexedDB garantiza que no se escribió
+   * nada); si ya estaba confirmándose y no se puede abortar, se espera otro plazo y se informa que el
+   * resultado es incierto. Los errores llegan como `ErrorAlmacen`, con un mensaje para la persona.
+   */
+  guardarLote(escrituras: Escritura[], plazoMs: number = PLAZO_LOTE_MS): Promise<void> {
     if (!escrituras.length) return Promise.resolve();
     const cols = [...new Set(escrituras.map((e) => e.coleccion))];
     return new Promise((resolve, reject) => {
-      const t = this.bd.transaction(cols, 'readwrite');
-      t.oncomplete = () => resolve();
-      t.onerror = () => reject(t.error ?? new Error('Error de almacenamiento local: no se importó nada.'));
-      t.onabort = () => reject(t.error ?? new Error('Importación cancelada (¿sin espacio?): no se importó nada.'));
+      let terminado = false;
+      let reloj: ReturnType<typeof setTimeout> | undefined;
+      const terminar = (fn: () => void) => {
+        if (terminado) return;
+        terminado = true;
+        if (reloj !== undefined) clearTimeout(reloj);
+        fn();
+      };
+      const fallar = (err: unknown) => terminar(() => reject(errorDeImportacion(err)));
+      let t: IDBTransaction;
+      try {
+        t = this.bd.transaction(cols, 'readwrite');
+      } catch (err) {
+        fallar(err);
+        return;
+      }
+      t.oncomplete = () => terminar(resolve);
+      t.onerror = (ev) => {
+        const err = (ev?.target as IDBRequest | null)?.error ?? t.error;
+        // Al abortarse, cada petición pendiente avisa con AbortError; la causa real llega en `onabort` (t.error).
+        if ((err as { name?: unknown } | null)?.name === 'AbortError') return;
+        fallar(err);
+      };
+      t.onabort = () => fallar(t.error);
+      reloj = setTimeout(() => {
+        if (terminado) return;
+        try {
+          t.abort();
+        } catch {
+          // Ya se estaba confirmando: no se puede deshacer. Se espera otro plazo antes de declarar incertidumbre.
+          reloj = setTimeout(() => terminar(() => reject(new ErrorAlmacen(MENSAJE_INCIERTO, 'incierto'))), plazoMs);
+          return;
+        }
+        // Abortada antes de confirmarse: IndexedDB no escribió nada.
+        terminar(() => reject(new ErrorAlmacen(MENSAJE_PLAZO, 'plazo')));
+      }, plazoMs);
       try {
         for (const e of escrituras) t.objectStore(e.coleccion).put(e.registro);
       } catch (err) {
-        t.abort();
-        reject(err instanceof Error ? err : new Error(String(err)));
+        try {
+          t.abort();
+        } catch {
+          /* ya abortada */
+        }
+        fallar(err);
       }
     });
   }
+}
+
+/** Plazo para que una importación termine antes de abortarla (con poco espacio, Android puede no responder). */
+export const PLAZO_LOTE_MS = 30_000;
+
+export type MotivoErrorAlmacen = 'sin_espacio' | 'plazo' | 'incierto' | 'otro';
+
+/** Error del almacenamiento local con un mensaje en español para la persona y la causa técnica aparte. */
+export class ErrorAlmacen extends Error {
+  constructor(
+    message: string,
+    readonly motivo: MotivoErrorAlmacen,
+    readonly causa?: unknown,
+  ) {
+    super(message);
+    this.name = 'ErrorAlmacen';
+  }
+}
+
+export const MENSAJE_SIN_ESPACIO = 'No hay espacio suficiente en este dispositivo para importar la copia. No se importó nada. Libera espacio y vuelve a intentarlo.';
+export const MENSAJE_PLAZO = 'El dispositivo no terminó de guardar la copia a tiempo (puede faltar espacio). No se importó nada. Libera espacio y vuelve a intentarlo.';
+export const MENSAJE_INCIERTO = 'El dispositivo sigue sin confirmar la importación. Cierra y vuelve a abrir la herramienta: la copia quedará completa o no estará (nunca a medias).';
+export const MENSAJE_FALLO = 'No se pudo guardar la copia en este dispositivo. No se importó nada.';
+
+/** ¿El error es por falta de espacio? (`QuotaExceededError`, también con el código heredado 22). */
+export function esSinEspacio(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: unknown; code?: unknown; message?: unknown };
+  return e.name === 'QuotaExceededError' || e.code === 22 || (typeof e.message === 'string' && /quota|disk is full|no space/i.test(e.message));
+}
+
+function errorDeImportacion(err: unknown): ErrorAlmacen {
+  if (err instanceof ErrorAlmacen) return err;
+  if (esSinEspacio(err)) return new ErrorAlmacen(MENSAJE_SIN_ESPACIO, 'sin_espacio', err);
+  return new ErrorAlmacen(MENSAJE_FALLO, 'otro', err);
 }
 
 /** Pide almacenamiento persistente (el navegador puede negarlo). `null` si no existe la API. */

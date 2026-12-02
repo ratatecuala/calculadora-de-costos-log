@@ -13,7 +13,7 @@
 | Capacitor 8 | `capacitor.config.ts`, `package.json` | Versiones exactas: core, android y cli 8.6.2; filesystem 8.1.5; share 8.0.3. `appId` `app.medicion.privada`, contenido desde `dist-medicion`. |
 | Proyecto Android | `android/` | minSdk **33** (Android 13), target y compile 36. **Sin permiso INTERNET**. `allowBackup=false` y reglas que excluyen todo de la copia en la nube y de la transferencia entre equipos. |
 | Exportar copias | `src/medicion/plataforma.ts`, `ui.tsx` | En el teléfono, la copia JSON se guarda en `Documentos/Medición/` y se abre el menú Compartir; si el sistema no deja escribir en Documentos, se usa un archivo temporal de la app y Compartir, sin pedir permisos. Aviso en pantalla, nunca `alert()`. |
-| Botón Atrás | `src/medicion/atras.ts`, `App.tsx`, `pantallas/Alta.tsx` | Atrás retrocede un paso del alta, cierra restaurar, vuelve a Inicio; en Inicio pide pulsar otra vez para salir. |
+| Botón Atrás | `MainActivity.java`, `src/medicion/atras.ts`, `App.tsx`, `pantallas/Alta.tsx` | `MainActivity` intercepta cada Atrás y consulta `window.medicionAtras()`: retrocede un paso del alta, cierra restaurar, vuelve a Inicio; en Inicio avisa y un segundo Atrás en 4 s sale. Ver §7. |
 | Service worker | `src/medicion/main.tsx` | No se registra dentro de la app nativa. |
 | Ensayo A-89 | `src/ensayo-android/a89.ts`, `medicion/ensayo-a89.*`, `vite.medicion.config.ts` | Página de ensayo, solo con `VITE_ENSAYO_A89=1`, que ejecuta el motor A-89 congelado (#65) **dentro del WebView** y cuenta cálculos y escrituras. |
 | Aceptación | `scripts/android-a1/` | `compilar.mjs` (APK + huellas), `conectar.mjs` (enlace adb al WebView), `adaptador-webview.mjs` y `adaptador-host.mjs` (para `aceptar.py`), `verificar-bases.mjs` (cotejo con #57 y #65). |
@@ -116,3 +116,14 @@ Requiere Python 3 (https://www.python.org). Debe terminar sin errores. Codex o C
 
 ## 6. Qué queda fuera
 Cámara, OCR, GPS, mapas, Supabase, cuentas, firma de publicación, Play Store y «Modo Ruta». Ver etapas A2 en adelante en [35 §15](35-arquitectura-android.md).
+
+## 7. Correcciones posteriores a las APK aprobadas (01-12-2026)
+
+Encargo del propietario: corregir dos hallazgos de Codex en una rama independiente, sin modificar `1a4ea72` ni las APK, el motor económico, los históricos ni las fórmulas. No incluye Modo Ruta ni dependencias nuevas, y no se compila todavía.
+
+| Hallazgo | Causa | Corrección | Pruebas |
+|---|---|---|---|
+| Atrás nativo no retrocede del paso 4 al 3 del alta | Capacitor 8 sin el plugin App no atiende el Atrás. La guardia de historial de `atras.ts` nunca recibía `popstate` y Android cerraba la app desde cualquier paso. | `MainActivity` registra un `OnBackPressedCallback` que evalúa `window.medicionAtras()`; solo un `true` retiene el Atrás. `atras.ts` ya no usa historial. El alta lee el paso vigente de una referencia, así que dos Atrás seguidos retroceden dos pasos. | `tests/medicion-a1-atras-respaldo.test.ts`, `scripts/android-a1/atras-importacion.mjs` |
+| Importar respaldo con poco espacio queda sin respuesta visible | `guardarLote` podía no terminar nunca. Si fallaba, mostraba el error del navegador en inglés. La pantalla no indicaba que estaba trabajando y un error repetido no cambiaba nada en pantalla. | `guardarLote` siempre termina. Al vencer el plazo de 30 s aborta la transacción, y IndexedDB garantiza que no se escribió nada. Si ya se estaba confirmando, informa que el resultado es incierto (completo o nada). Los errores llegan traducidos (`ErrorAlmacen`). `importacion.ts` concentra la secuencia: «Importando…», una sola importación a la vez, cada resultado se vuelve a anunciar y nunca dice «no se escribió nada» si ya se escribió. | `tests/medicion-a1-importacion.test.ts`, `tests/medicion-a1-atras-respaldo.test.ts`, `scripts/android-a1/atras-importacion.mjs` |
+
+`verificar-bases.mjs` admite `almacen.ts` y `pantallas/Respaldo.tsx` como correcciones posteriores (lista `CORRECCIONES_A1`); todo lo demás de #57 y #65 sigue cotejado byte a byte. El comportamiento en Android (Atrás físico y por gestos, espacio real agotado) queda **POR VALIDAR** en una compilación nueva, que requiere autorización.

@@ -2,7 +2,7 @@
  * Alta guiada del vehículo en 4 pasos (A-92). Sin barra inferior mientras dura. Se puede volver atrás sin
  * perder lo escrito y avanzar sin saber todo: lo que no se sabe queda desconocido, nunca inventado.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { usarAtras } from '../atras';
 import { borradorDesdeVehiculo, borradorVacio, ETIQUETA_TIPO, faltaParaGuardar, kmLDeclarado, PASOS_ALTA, vehiculoDesdeAlta, type BorradorAlta } from '../alta';
 import { Contadores, IconoAtras, IconoVehiculo, TableroEjemplo } from '../ilustraciones';
@@ -52,9 +52,13 @@ export function AltaVehiculo(props: { previo: VehiculoMedicion | null; primeraVe
   const [b, setB] = useState<BorradorAlta>(() => (props.previo ? borradorDesdeVehiculo(props.previo) : borradorVacio()));
   const [error, setError] = useState<string | null>(null);
   // Atrás de Android: paso anterior; en el primer paso, cancelar si se puede (si no, lo decide la app).
+  // El paso vigente se lee de una referencia: dos Atrás seguidos antes de volver a pintar retroceden dos pasos.
+  const pasoVigente = useRef(paso);
+  pasoVigente.current = paso;
   usarAtras(() => {
-    if (paso > 0) {
-      setPaso(paso - 1);
+    if (pasoVigente.current > 0) {
+      pasoVigente.current -= 1;
+      setPaso(pasoVigente.current);
       return true;
     }
     if (props.onCancelar) {
