@@ -1,6 +1,6 @@
 # 40 · Cotización flexible: cómo arma su precio el transportista
 
-**Versión:** 2 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **PROPUESTA para aprobación del propietario.** Solo documentación.
+**Versión:** 2 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **Diseño APROBADO (A-103, 02-12-2026): D-FLEX-1 a D-FLEX-12.** Implementación **no autorizada**. Solo documentación.
 **Origen:** pedido del propietario del 02-12-2026 y [dirección de flexibilidad comercial registrada por GPT en #43](https://github.com/ratatecuala/calculadora-de-costos-log/issues/43#issuecomment-7352964807). Se consolida con el selector de IVA de [39](39-selector-iva.md) en el PR #71.
 **Contrasta con:** A-50 (precio sugerido y margen), A-81 (precio entero), A-89 y [32 §6 y §16](32-diseno-modalidades-a89.md) (modalidades y medidas), [38 §5.6](38-contrato-modo-ruta.md) (sugerido ≠ cobrado), [37](37-plan-modo-ruta.md) (Modo Ruta, D-MR-7 y §5.9), A-38 (retención de km y minutos) y `src/engine/` (`measures.ts`, `inputs.ts`, `rounding.ts`).
 **Revisión incorporada:** [GPT sobre `50597bf`](https://github.com/ratatecuala/calculadora-de-costos-log/pull/71#issuecomment-7353426048) (§13). El [informe de precios revisado por GPT](https://github.com/ratatecuala/calculadora-de-costos-log/blob/435b1a6fd09c93b73f9ff6e8d220ea245c10e6cb/docs/investigaciones/2026-12-02-precios-revision-gpt.md) (PR #70) **no** se usa como tarifa, valor inicial ni referencia de mercado.

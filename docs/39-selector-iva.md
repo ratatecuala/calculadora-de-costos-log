@@ -1,6 +1,6 @@
 # 39 · Selector «Agregar IVA / Sin agregar IVA» en la cotización (#37, D-7)
 
-**Versión:** 2.2 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **PROPUESTA para aprobación del propietario.** Solo documentación.
+**Versión:** 2.2 · **Fecha:** 02-12-2026 (hora de Chile) · **Estado:** **Diseño APROBADO (A-103, 02-12-2026): D-IVA-A a D-IVA-J.** Implementación **no autorizada**. Solo documentación.
 **Retoma:** [#16](https://github.com/ratatecuala/calculadora-de-costos-log/issues/16), [#37](https://github.com/ratatecuala/calculadora-de-costos-log/issues/37), [16](16-iva-cotizaciones.md), [18](18-encargo-deep-research-iva.md), A-51, A-54, D-7, [D-MR-6](37-plan-modo-ruta.md#8-decisiones-pendientes-del-propietario) y el contrato A-89 ([32](32-diseno-modalidades-a89.md), `src/shared/campo/tipos.ts`).
 **Informe de Deep Research (A-54):** [IVA en cotizaciones de fletes livianos, 18-11-2026](https://github.com/ratatecuala/calculadora-de-costos-log/blob/47b4a3f0d0f5c499fac882d59c9c462171a3dd1f/docs/investigaciones/2026-11-18-iva-fletes.md) (archivo documental del PR #70, enlazado por SHA; en este documento, «DR»).
 **Se complementa con:** [40 · Cotización flexible](40-cotizacion-flexible.md): cómo se forma «tu precio» antes de aplicar el IVA. Los dos forman una sola propuesta comercial.
